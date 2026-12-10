@@ -8,9 +8,23 @@ namespace LibraryManagementSystem.Models
         public int Id { get; set; }
 
         [Required]
+        [MaxLength(200)]
         public string Title { get; set; } = string.Empty;
+
+        [MaxLength(20)]
         public string? ISBN { get; set; }
+
+        [MaxLength(260)]
         public string? CoverImage { get; set; }
+
+        [MaxLength(2000)]
+        public string? Description { get; set; }
+
+        public int? PublishedYear { get; set; }
+
+        public int TotalCopies { get; set; } = 1;
+
+        public int AvailableCopies { get; set; } = 1;
 
         public int AuthorId { get; set; }
         [ForeignKey("AuthorId")]

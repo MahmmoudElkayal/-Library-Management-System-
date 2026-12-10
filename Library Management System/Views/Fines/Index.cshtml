@@ -1,47 +1,112 @@
-@model IEnumerable<Fine>
+@model FineFilterViewModel
 @{ ViewData["Title"] = "Fines"; }
 
-<h1>Fines</h1>
-<a asp-controller="Fines" asp-action="Create" class="btn btn-success mb-3">+ Add New Fine</a>
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h1 class="mb-0">Fines</h1>
+    <a asp-controller="Fines" asp-action="Create" class="btn btn-success">+ Add New Fine</a>
+</div>
 
-<table class="table table-bordered table-hover">
-    <thead class="table-dark">
-        <tr>
-            <th>Id</th>
-            <th>Member</th>
-            <th>Borrow Record</th>
-            <th>Amount</th>
-            <th>Status</th>
-            <th></th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var fine in Model)
-        {
+<div class="alert alert-warning d-flex justify-content-between align-items-center mb-3">
+    <span><strong>Total Outstanding Unpaid Fines:</strong></span>
+    <span class="fs-5 fw-bold text-danger">@Model.TotalUnpaidAmount.ToString("C")</span>
+</div>
+
+<form method="get" asp-controller="Fines" asp-action="Index" class="filter-bar mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-6">
+            <label class="form-label small text-muted mb-1">Search</label>
+            <input type="text" name="search" value="@Model.Search" class="form-control" placeholder="Member, book title, or reason..." />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Payment Status</label>
+            <select name="isPaid" class="form-select">
+                <option value="">All Fines</option>
+                <option value="false" selected="@(Model.IsPaid == false)">Unpaid Only</option>
+                <option value="true" selected="@(Model.IsPaid == true)">Paid Only</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Filter</button>
+            <a asp-controller="Fines" asp-action="Index" class="btn btn-outline-secondary btn-sm">Clear</a>
+        </div>
+    </div>
+</form>
+
+@if (!Model.Fines.Items.Any())
+{
+    <div class="alert alert-info">No fines recorded matching your filters.</div>
+}
+else
+{
+    <table class="table table-bordered table-hover bg-white align-middle">
+        <thead class="table-dark">
             <tr>
-                <td>@fine.Id</td>
-                <td>@fine.Member?.UserName</td>
-                <td>#@fine.BorrowRecordId</td>
-                <td>@fine.Amount.ToString("C")</td>
-                <td>
-                    @if (fine.IsPaid)
-                    {
-                        <span class="badge bg-success">Paid</span>
-                    }
-                    else
-                    {
-                        <span class="badge bg-danger">Unpaid</span>
-                    }
-                </td>
-                <td>
-                    @if (!fine.IsPaid)
-                    {
-                        <form method="post" asp-controller="Fines" asp-action="MarkPaid" asp-route-id="@fine.Id" style="display:inline;">
-                            <button type="submit" class="btn btn-success btn-sm">Mark Paid</button>
-                        </form>
-                    }
-                </td>
+                <th>Id</th>
+                <th>Member</th>
+                <th>Borrow Record</th>
+                <th>Reason</th>
+                <th>Created</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th></th>
             </tr>
+        </thead>
+        <tbody>
+            @foreach (var fine in Model.Fines.Items)
+            {
+                <tr>
+                    <td>@fine.Id</td>
+                    <td>@(fine.Member?.UserName ?? "Unknown Member")</td>
+                    <td>
+                        #@fine.BorrowRecordId
+                        @if (!string.IsNullOrEmpty(fine.BorrowRecord?.Book?.Title))
+                        {
+                            <span>- @fine.BorrowRecord.Book.Title</span>
+                        }
+                    </td>
+                    <td>@(fine.Reason ?? "-")</td>
+                    <td>@fine.CreatedDate.ToShortDateString()</td>
+                    <td class="fw-semibold">@fine.Amount.ToString("C")</td>
+                    <td>
+                        @if (fine.IsPaid)
+                        {
+                            <span class="badge bg-success">Paid</span>
+                            if (fine.PaidDate.HasValue)
+                            {
+                                <small class="text-muted d-block">@fine.PaidDate.Value.ToShortDateString()</small>
+                            }
+                        }
+                        else
+                        {
+                            <span class="badge bg-danger">Unpaid</span>
+                        }
+                    </td>
+                    <td>
+                        @if (!fine.IsPaid)
+                        {
+                            <form method="post" asp-controller="Fines" asp-action="MarkPaid" asp-route-id="@fine.Id" style="display:inline;">
+                                <button type="submit" class="btn btn-success btn-sm">Mark Paid</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <partial name="_Pagination" model="@(new PaginationViewModel
+    {
+        Page = Model.Fines.Page,
+        TotalPages = Model.Fines.TotalPages,
+        HasPrevious = Model.Fines.HasPrevious,
+        HasNext = Model.Fines.HasNext,
+        TotalCount = Model.Fines.TotalCount,
+        Controller = "Fines",
+        Action = "Index",
+        RouteValues = new Dictionary<string, string?>
+        {
+            ["search"] = Model.Search,
+            ["isPaid"] = Model.IsPaid?.ToString()
         }
-    </tbody>
-</table>
+    })" />
+}

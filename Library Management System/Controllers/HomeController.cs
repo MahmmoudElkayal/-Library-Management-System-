@@ -1,30 +1,40 @@
 using System.Diagnostics;
+using LibraryManagementSystem.Interfaces;
+using LibraryManagementSystem.Models;
+using LibraryManagementSystem.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using LibraryManagementSystem.Models;
-using LibraryManagementSystem.Interfaces;
 
 namespace LibraryManagementSystem.Controllers
 {
     public class HomeController : Controller
     {
-        private readonly IBookRepository bookRepo;
+        private readonly IUnitOfWork unitOfWork;
+        private readonly IDashboardService dashboardService;
 
-        public HomeController(IBookRepository bookRepo)
+        public HomeController(IUnitOfWork unitOfWork, IDashboardService dashboardService)
         {
-            this.bookRepo = bookRepo;
+            this.unitOfWork = unitOfWork;
+            this.dashboardService = dashboardService;
         }
 
-        public IActionResult Index()
+        public async Task<IActionResult> Index(string? search, int? categoryId, int page = 1)
         {
-            var books = bookRepo.GetAllWithDetails();
-            return View(books);
+            var vm = new BookCatalogViewModel
+            {
+                Search = search,
+                CategoryId = categoryId,
+                Books = await unitOfWork.Books.SearchPagedAsync(search, categoryId, null, false, page, 8),
+                Categories = await unitOfWork.Categories.GetAllAsync()
+            };
+            return View(vm);
         }
 
         [Authorize(Roles = "Admin")]
-        public IActionResult Dashboard()
+        public async Task<IActionResult> Dashboard()
         {
-            return View();
+            var vm = await dashboardService.GetAdminDashboardAsync();
+            return View(vm);
         }
 
         public IActionResult Privacy()

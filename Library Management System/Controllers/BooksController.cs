@@ -2,47 +2,62 @@ using LibraryManagementSystem.Interfaces;
 using LibraryManagementSystem.Models;
 using LibraryManagementSystem.ViewModels;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace LibraryManagementSystem.Controllers
 {
     public class BooksController : Controller
     {
-        private readonly IBookRepository bookRepo;
-        private readonly IAuthorRepository authorRepo;
-        private readonly ICategoryRepository categoryRepo;
-        private readonly IWebHostEnvironment env;
+        private readonly IUnitOfWork unitOfWork;
+        private readonly IFileStorageService fileStorage;
+        private readonly ILogger<BooksController> logger;
 
-        public BooksController(IBookRepository bookRepo, IAuthorRepository authorRepo, ICategoryRepository categoryRepo, IWebHostEnvironment env)
+        public BooksController(
+            IUnitOfWork unitOfWork,
+            IFileStorageService fileStorage,
+            ILogger<BooksController> logger)
         {
-            this.bookRepo = bookRepo;
-            this.authorRepo = authorRepo;
-            this.categoryRepo = categoryRepo;
-            this.env = env;
+            this.unitOfWork = unitOfWork;
+            this.fileStorage = fileStorage;
+            this.logger = logger;
         }
 
-        public IActionResult Index()
+        public async Task<IActionResult> Index(
+            string? search,
+            int? categoryId,
+            int? authorId,
+            bool availableOnly = false,
+            int page = 1)
         {
-            List<Book> books = bookRepo.GetAllWithDetails();
-            return View("Index", books);
+            var vm = new BookCatalogViewModel
+            {
+                Search = search,
+                CategoryId = categoryId,
+                AuthorId = authorId,
+                AvailableOnly = availableOnly,
+                Books = await unitOfWork.Books.SearchPagedAsync(search, categoryId, authorId, availableOnly, page, 10),
+                Categories = await unitOfWork.Categories.GetAllAsync(),
+                Authors = await unitOfWork.Authors.GetAllAsync()
+            };
+            return View("Index", vm);
         }
 
-        public IActionResult Details(int id)
+        public async Task<IActionResult> Details(int id)
         {
-            Book? book = bookRepo.GetByIdWithDetails(id);
+            var book = await unitOfWork.Books.GetByIdWithDetailsAsync(id);
             if (book == null) return NotFound();
             return View("Details", book);
         }
 
         [HttpGet]
         [Authorize(Roles = "Admin")]
-        public IActionResult Create()
+        public async Task<IActionResult> Create()
         {
-            BookAddViewModel vm = new BookAddViewModel
+            var vm = new BookAddViewModel
             {
-                Authors = authorRepo.GetAll(),
-                Categories = categoryRepo.GetAll()
+                Authors = await unitOfWork.Authors.GetAllAsync(),
+                Categories = await unitOfWork.Categories.GetAllAsync()
             };
             return View("Create", vm);
         }
@@ -50,66 +65,74 @@ namespace LibraryManagementSystem.Controllers
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public IActionResult Create(BookAddViewModel vm)
+        public async Task<IActionResult> Create(BookAddViewModel vm)
         {
             if (ModelState.IsValid)
             {
+                string? savedImage = null;
                 try
                 {
-                    Book book = new Book
+                    var book = new Book
                     {
                         Title = vm.Title,
                         ISBN = vm.ISBN,
+                        Description = vm.Description,
+                        PublishedYear = vm.PublishedYear,
+                        TotalCopies = vm.TotalCopies,
+                        AvailableCopies = vm.TotalCopies,
                         AuthorId = vm.AuthorId,
                         CategoryId = vm.CategoryId
                     };
 
                     if (vm.CoverImage != null && vm.CoverImage.Length > 0)
                     {
-                        var booksDir = Path.Combine(env.WebRootPath, "images", "books");
-                        Directory.CreateDirectory(booksDir);
-                        var ext = Path.GetExtension(vm.CoverImage.FileName);
-                        var fileName = $"{Guid.NewGuid():N}{ext}";
-                        using (var stream = System.IO.File.Create(Path.Combine(booksDir, fileName)))
-                        {
-                            vm.CoverImage.CopyTo(stream);
-                        }
-                        book.CoverImage = fileName;
+                        savedImage = await fileStorage.SaveImageAsync(vm.CoverImage, "books");
+                        book.CoverImage = savedImage;
                     }
 
-                    bookRepo.Add(book);
-                    bookRepo.Save();
-                    TempData["Success"] = "Book added successfully";
-                    return RedirectToAction("Index");
+                    await unitOfWork.Books.AddAsync(book);
+                    await unitOfWork.SaveChangesAsync();
+                    TempData["Success"] = "Book added successfully.";
+                    return RedirectToAction(nameof(Index));
+                }
+                catch (InvalidOperationException ex)
+                {
+                    fileStorage.DeleteImage(savedImage, "books");
+                    ModelState.AddModelError("", ex.Message);
                 }
                 catch (Exception ex)
                 {
-                    ModelState.AddModelError("", ex.InnerException?.Message ?? ex.Message);
+                    fileStorage.DeleteImage(savedImage, "books");
+                    logger.LogError(ex, "Failed to create book {Title}.", vm.Title);
+                    ModelState.AddModelError("", "An error occurred while adding the book. Please try again.");
                 }
             }
 
-            vm.Authors = authorRepo.GetAll();
-            vm.Categories = categoryRepo.GetAll();
+            vm.Authors = await unitOfWork.Authors.GetAllAsync();
+            vm.Categories = await unitOfWork.Categories.GetAllAsync();
             return View("Create", vm);
         }
 
         [HttpGet]
         [Authorize(Roles = "Admin")]
-        public IActionResult Edit(int id)
+        public async Task<IActionResult> Edit(int id)
         {
-            Book? book = bookRepo.GetById(id);
+            var book = await unitOfWork.Books.GetByIdAsync(id);
             if (book == null) return NotFound();
 
-            BookEditViewModel vm = new BookEditViewModel
+            var vm = new BookEditViewModel
             {
                 Id = book.Id,
                 Title = book.Title,
                 ISBN = book.ISBN,
+                Description = book.Description,
+                PublishedYear = book.PublishedYear,
+                TotalCopies = book.TotalCopies,
                 AuthorId = book.AuthorId,
                 CategoryId = book.CategoryId,
                 CurrentCoverImage = book.CoverImage,
-                Authors = authorRepo.GetAll(),
-                Categories = categoryRepo.GetAll()
+                Authors = await unitOfWork.Authors.GetAllAsync(),
+                Categories = await unitOfWork.Categories.GetAllAsync()
             };
             return View("Edit", vm);
         }
@@ -117,80 +140,109 @@ namespace LibraryManagementSystem.Controllers
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public IActionResult Edit(BookEditViewModel vm)
+        public async Task<IActionResult> Edit(BookEditViewModel vm)
         {
+            string? oldCoverImage = vm.CurrentCoverImage;
+
             if (ModelState.IsValid)
             {
+                string? newCoverImage = null;
                 try
                 {
-                    Book? book = bookRepo.GetById(vm.Id);
+                    var book = await unitOfWork.Books.GetByIdAsync(vm.Id);
                     if (book == null) return NotFound();
 
-                    book.Title = vm.Title;
-                    book.ISBN = vm.ISBN;
-                    book.AuthorId = vm.AuthorId;
-                    book.CategoryId = vm.CategoryId;
+                    oldCoverImage = book.CoverImage;
 
-                    if (vm.CoverImage != null && vm.CoverImage.Length > 0)
+                    int checkedOutCopies = Math.Max(0, book.TotalCopies - book.AvailableCopies);
+                    if (vm.TotalCopies < checkedOutCopies)
                     {
-                        if (!string.IsNullOrEmpty(book.CoverImage))
-                        {
-                            var oldPath = Path.Combine(env.WebRootPath, "images", "books", book.CoverImage);
-                            if (System.IO.File.Exists(oldPath))
-                            {
-                                System.IO.File.Delete(oldPath);
-                            }
-                        }
-
-                        var booksDir = Path.Combine(env.WebRootPath, "images", "books");
-                        Directory.CreateDirectory(booksDir);
-                        var ext = Path.GetExtension(vm.CoverImage.FileName);
-                        var fileName = $"{Guid.NewGuid():N}{ext}";
-                        using (var stream = System.IO.File.Create(Path.Combine(booksDir, fileName)))
-                        {
-                            vm.CoverImage.CopyTo(stream);
-                        }
-                        book.CoverImage = fileName;
+                        ModelState.AddModelError(
+                            nameof(vm.TotalCopies),
+                            $"Total copies cannot be less than the {checkedOutCopies} copy(ies) currently checked out.");
                     }
+                    else
+                    {
+                        book.Title = vm.Title;
+                        book.ISBN = vm.ISBN;
+                        book.Description = vm.Description;
+                        book.PublishedYear = vm.PublishedYear;
+                        book.TotalCopies = vm.TotalCopies;
+                        book.AvailableCopies = vm.TotalCopies - checkedOutCopies;
+                        book.AuthorId = vm.AuthorId;
+                        book.CategoryId = vm.CategoryId;
 
-                    bookRepo.Update(book);
-                    bookRepo.Save();
-                    TempData["Success"] = "Book updated successfully";
-                    return RedirectToAction("Index");
+                        if (vm.CoverImage != null && vm.CoverImage.Length > 0)
+                        {
+                            newCoverImage = await fileStorage.SaveImageAsync(vm.CoverImage, "books");
+                            book.CoverImage = newCoverImage;
+                        }
+
+                        unitOfWork.Books.Update(book);
+                        await unitOfWork.SaveChangesAsync();
+
+                        if (newCoverImage != null && !string.IsNullOrEmpty(oldCoverImage))
+                        {
+                            fileStorage.DeleteImage(oldCoverImage, "books");
+                        }
+
+                        TempData["Success"] = "Book updated successfully.";
+                        return RedirectToAction(nameof(Index));
+                    }
+                }
+                catch (InvalidOperationException ex)
+                {
+                    fileStorage.DeleteImage(newCoverImage, "books");
+                    ModelState.AddModelError("", ex.Message);
                 }
                 catch (Exception ex)
                 {
-                    ModelState.AddModelError("", ex.InnerException?.Message ?? ex.Message);
+                    fileStorage.DeleteImage(newCoverImage, "books");
+                    logger.LogError(ex, "Failed to update book {BookId}.", vm.Id);
+                    ModelState.AddModelError("", "An error occurred while updating the book. Please try again.");
                 }
             }
 
-            vm.Authors = authorRepo.GetAll();
-            vm.Categories = categoryRepo.GetAll();
+            vm.CurrentCoverImage = oldCoverImage;
+            vm.Authors = await unitOfWork.Authors.GetAllAsync();
+            vm.Categories = await unitOfWork.Categories.GetAllAsync();
             return View("Edit", vm);
         }
 
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public IActionResult Delete(int id)
+        public async Task<IActionResult> Delete(int id)
         {
-            Book? book = bookRepo.GetById(id);
-            if (book != null)
+            var book = await unitOfWork.Books.GetByIdAsync(id);
+            if (book == null)
             {
-                if (!string.IsNullOrEmpty(book.CoverImage))
-                {
-                    var imagePath = Path.Combine(env.WebRootPath, "images", "books", book.CoverImage);
-                    if (System.IO.File.Exists(imagePath))
-                    {
-                        System.IO.File.Delete(imagePath);
-                    }
-                }
-
-                bookRepo.Delete(id);
-                bookRepo.Save();
-                TempData["Success"] = "Book deleted successfully";
+                TempData["Error"] = "Book not found.";
+                return RedirectToAction(nameof(Index));
             }
-            return RedirectToAction("Index");
+
+            if (await unitOfWork.Borrows.HasRecordsForBookAsync(id))
+            {
+                TempData["Error"] = "Cannot delete this book because it has borrow history.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            try
+            {
+                var coverImage = book.CoverImage;
+                unitOfWork.Books.Remove(book);
+                await unitOfWork.SaveChangesAsync();
+
+                fileStorage.DeleteImage(coverImage, "books");
+                TempData["Success"] = "Book deleted successfully.";
+            }
+            catch (DbUpdateException ex)
+            {
+                logger.LogWarning(ex, "Database constraint prevented deleting book {BookId}.", id);
+                TempData["Error"] = "Cannot delete this book because it is referenced by existing records.";
+            }
+
+            return RedirectToAction(nameof(Index));
         }
     }
 }

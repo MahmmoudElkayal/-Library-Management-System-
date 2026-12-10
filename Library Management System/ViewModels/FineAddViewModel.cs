@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using LibraryManagementSystem.Models;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace LibraryManagementSystem.ViewModels
 {
@@ -15,10 +16,14 @@ namespace LibraryManagementSystem.ViewModels
         public int BorrowRecordId { get; set; }
 
         [Required(ErrorMessage = "Amount is required")]
-        [Range(0.01, double.MaxValue, ErrorMessage = "Amount must be greater than 0")]
+        [Range(typeof(decimal), "0.01", "10000.00", ErrorMessage = "Amount must be between 0.01 and 10,000.00")]
         public decimal Amount { get; set; }
 
+        [MaxLength(250, ErrorMessage = "Reason cannot exceed 250 characters")]
+        [Display(Name = "Reason")]
+        public string? Reason { get; set; }
+
         public List<LibraryMember>? Members { get; set; }
-        public List<BorrowRecord>? BorrowRecords { get; set; }
+        public List<SelectListItem>? BorrowRecordOptions { get; set; }
     }
 }

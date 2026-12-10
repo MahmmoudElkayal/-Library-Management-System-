@@ -1,56 +1,135 @@
-@model IEnumerable<Book>
+@model BookCatalogViewModel
 @{ ViewData["Title"] = "Books"; }
 
-<h1>Books</h1>
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h1 class="mb-0">Books</h1>
+    @if (User.IsInRole("Admin"))
+    {
+        <a asp-controller="Books" asp-action="Create" class="btn btn-success">+ Add New Book</a>
+    }
+</div>
 
-@if (User.IsInRole("Admin"))
-{
-    <a asp-controller="Books" asp-action="Create" class="btn btn-success mb-3">+ Add New Book</a>
-}
-
-<table class="table table-bordered table-hover">
-    <thead class="table-dark">
-        <tr>
-            <th>Cover</th>
-            <th>Title</th>
-            <th>Author</th>
-            <th>Category</th>
-            <th>ISBN</th>
-            @if (User.IsInRole("Admin"))
-            {
-                <th></th>
-            }
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var book in Model)
-        {
-            <tr>
-                <td>
-                    @if (!string.IsNullOrEmpty(book.CoverImage))
-                    {
-                        <img src="~/images/books/@book.CoverImage" alt="@book.Title" style="width:60px;height:80px;object-fit:cover;" />
-                    }
-                    else
-                    {
-                        <span class="text-muted">No image</span>
-                    }
-                </td>
-                <td>@book.Title</td>
-                <td>@book.Author?.Name</td>
-                <td>@book.Category?.Name</td>
-                <td>@book.ISBN</td>
-                @if (User.IsInRole("Admin"))
+<form method="get" asp-controller="Books" asp-action="Index" class="filter-bar mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">Search</label>
+            <input type="text" name="search" value="@Model.Search" class="form-control" placeholder="Title, author, or ISBN..." />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Category</label>
+            <select name="categoryId" class="form-select">
+                <option value="">All Categories</option>
+                @foreach (var cat in Model.Categories)
                 {
+                    <option value="@cat.Id" selected="@(Model.CategoryId == cat.Id)">@cat.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Author</label>
+            <select name="authorId" class="form-select">
+                <option value="">All Authors</option>
+                @foreach (var author in Model.Authors)
+                {
+                    <option value="@author.Id" selected="@(Model.AuthorId == author.Id)">@author.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" name="availableOnly" value="true" id="availableOnlyCheck" checked="@Model.AvailableOnly" />
+                <label class="form-check-label small" for="availableOnlyCheck">Available only</label>
+            </div>
+            <div class="d-flex gap-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Filter</button>
+                <a asp-controller="Books" asp-action="Index" class="btn btn-outline-secondary btn-sm">Clear</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+@if (!Model.Books.Items.Any())
+{
+    <div class="alert alert-info">No books found matching your filters.</div>
+}
+else
+{
+    <table class="table table-bordered table-hover bg-white align-middle">
+        <thead class="table-dark">
+            <tr>
+                <th>Cover</th>
+                <th>Title</th>
+                <th>Author</th>
+                <th>Category</th>
+                <th>ISBN</th>
+                <th>Availability</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var book in Model.Books.Items)
+            {
+                <tr>
+                    <td>
+                        @if (!string.IsNullOrEmpty(book.CoverImage))
+                        {
+                            <img src="~/images/books/@book.CoverImage" alt="@book.Title" style="width:54px;height:74px;object-fit:cover;" class="rounded" />
+                        }
+                        else
+                        {
+                            <span class="text-muted small">No image</span>
+                        }
+                    </td>
+                    <td>
+                        <div class="fw-semibold">@book.Title</div>
+                        @if (book.PublishedYear.HasValue)
+                        {
+                            <small class="text-muted">@book.PublishedYear</small>
+                        }
+                    </td>
+                    <td>@book.Author?.Name</td>
+                    <td><span class="badge bg-info text-dark">@book.Category?.Name</span></td>
+                    <td>@book.ISBN</td>
+                    <td>
+                        @if (book.AvailableCopies > 0)
+                        {
+                            <span class="badge bg-success">@book.AvailableCopies / @book.TotalCopies available</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-danger">0 / @book.TotalCopies available</span>
+                        }
+                    </td>
                     <td>
                         <a asp-controller="Books" asp-action="Details" asp-route-id="@book.Id" class="btn btn-primary btn-sm">Details</a>
-                        <a asp-controller="Books" asp-action="Edit" asp-route-id="@book.Id" class="btn btn-warning btn-sm">Edit</a>
-                        <form method="post" asp-controller="Books" asp-action="Delete" asp-route-id="@book.Id" style="display:inline;" onsubmit="return confirm('Are you sure?')">
-                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                        </form>
+                        @if (User.IsInRole("Admin"))
+                        {
+                            <a asp-controller="Books" asp-action="Edit" asp-route-id="@book.Id" class="btn btn-warning btn-sm">Edit</a>
+                            <form method="post" asp-controller="Books" asp-action="Delete" asp-route-id="@book.Id" style="display:inline;" onsubmit="return confirm('Are you sure?')">
+                                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                            </form>
+                        }
                     </td>
-                }
-            </tr>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <partial name="_Pagination" model="@(new PaginationViewModel
+    {
+        Page = Model.Books.Page,
+        TotalPages = Model.Books.TotalPages,
+        HasPrevious = Model.Books.HasPrevious,
+        HasNext = Model.Books.HasNext,
+        TotalCount = Model.Books.TotalCount,
+        Controller = "Books",
+        Action = "Index",
+        RouteValues = new Dictionary<string, string?>
+        {
+            ["search"] = Model.Search,
+            ["categoryId"] = Model.CategoryId?.ToString(),
+            ["authorId"] = Model.AuthorId?.ToString(),
+            ["availableOnly"] = Model.AvailableOnly ? "true" : null
         }
-    </tbody>
-</table>
+    })" />
+}

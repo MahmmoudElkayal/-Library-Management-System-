@@ -1,35 +1,99 @@
-@model IEnumerable<Book>
+@model BookCatalogViewModel
 @{ ViewData["Title"] = "Home"; }
 
-<div class="text-center mb-4">
-    <h1 class="display-4">Library Management System</h1>
-    <p class="lead">Browse our collection of books</p>
+<div class="hero-banner text-center mb-4 shadow-sm">
+    <h1 class="display-5 fw-bold mb-2">Library Management System</h1>
+    <p class="lead mb-4">Explore our collection, check real-time availability, and request books online.</p>
+
+    <form method="get" asp-controller="Home" asp-action="Index" class="row g-2 justify-content-center">
+        <div class="col-md-5">
+            <input type="text" name="search" value="@Model.Search" class="form-control" placeholder="Search by title, author, or ISBN..." />
+        </div>
+        @if (Model.CategoryId.HasValue)
+        {
+            <input type="hidden" name="categoryId" value="@Model.CategoryId" />
+        }
+        <div class="col-auto">
+            <button type="submit" class="btn btn-light fw-semibold">Search</button>
+            @if (!string.IsNullOrWhiteSpace(Model.Search) || Model.CategoryId.HasValue)
+            {
+                <a asp-controller="Home" asp-action="Index" class="btn btn-outline-light ms-1">Reset</a>
+            }
+        </div>
+    </form>
 </div>
 
-<div class="row">
-    @foreach (var book in Model)
+<div class="d-flex flex-wrap gap-2 mb-4 justify-content-center">
+    <a asp-controller="Home" asp-action="Index" asp-route-search="@Model.Search"
+       class="btn btn-sm @(Model.CategoryId == null ? "btn-success" : "btn-outline-secondary")">
+        All Categories
+    </a>
+    @foreach (var category in Model.Categories)
     {
-        <div class="col-md-3 mb-4">
-            <div class="card h-100">
-                @if (!string.IsNullOrEmpty(book.CoverImage))
-                {
-                    <img src="~/images/books/@book.CoverImage" class="card-img-top" alt="@book.Title" style="height:200px;object-fit:cover;" />
-                }
-                else
-                {
-                    <div class="card-img-top bg-light d-flex align-items-center justify-content-center" style="height:200px;">
-                        <span class="text-muted">No Image</span>
-                    </div>
-                }
-                <div class="card-body">
-                    <h5 class="card-title">@book.Title</h5>
-                    <p class="card-text text-muted">@book.Author?.Name</p>
-                    <span class="badge bg-info">@book.Category?.Name</span>
-                </div>
-                <div class="card-footer">
-                    <a asp-controller="Books" asp-action="Details" asp-route-id="@book.Id" class="btn btn-primary btn-sm w-100">View Details</a>
-                </div>
-            </div>
-        </div>
+        <a asp-controller="Home" asp-action="Index" asp-route-categoryId="@category.Id" asp-route-search="@Model.Search"
+           class="btn btn-sm @(Model.CategoryId == category.Id ? "btn-success" : "btn-outline-secondary")">
+            @category.Name
+        </a>
     }
 </div>
+
+@if (!Model.Books.Items.Any())
+{
+    <div class="alert alert-info text-center">No books match your search criteria.</div>
+}
+else
+{
+    <div class="row">
+        @foreach (var book in Model.Books.Items)
+        {
+            <div class="col-md-3 col-sm-6 mb-4">
+                <div class="card h-100 book-card bg-white">
+                    @if (!string.IsNullOrEmpty(book.CoverImage))
+                    {
+                        <img src="~/images/books/@book.CoverImage" class="card-img-top book-cover-box" alt="@book.Title" />
+                    }
+                    else
+                    {
+                        <div class="card-img-top bg-light d-flex align-items-center justify-content-center book-cover-box">
+                            <span class="text-muted">No Cover Image</span>
+                        </div>
+                    }
+                    <div class="card-body d-flex flex-column">
+                        <h5 class="card-title mb-1">@book.Title</h5>
+                        <p class="card-text text-muted small mb-2">@book.Author?.Name</p>
+                        <div class="mt-auto d-flex justify-content-between align-items-center flex-wrap gap-1">
+                            <span class="badge bg-info text-dark">@book.Category?.Name</span>
+                            @if (book.AvailableCopies > 0)
+                            {
+                                <span class="badge bg-success">@book.AvailableCopies available</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger">Out of stock</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="card-footer bg-white border-top-0 pb-3">
+                        <a asp-controller="Books" asp-action="Details" asp-route-id="@book.Id" class="btn btn-primary btn-sm w-100">View Details</a>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <partial name="_Pagination" model="@(new PaginationViewModel
+    {
+        Page = Model.Books.Page,
+        TotalPages = Model.Books.TotalPages,
+        HasPrevious = Model.Books.HasPrevious,
+        HasNext = Model.Books.HasNext,
+        TotalCount = Model.Books.TotalCount,
+        Controller = "Home",
+        Action = "Index",
+        RouteValues = new Dictionary<string, string?>
+        {
+            ["search"] = Model.Search,
+            ["categoryId"] = Model.CategoryId?.ToString()
+        }
+    })" />
+}

@@ -1,12 +1,18 @@
+using LibraryManagementSystem.Data;
 using LibraryManagementSystem.Interfaces;
 using LibraryManagementSystem.Models;
+using LibraryManagementSystem.Options;
 using LibraryManagementSystem.Repositories;
+using LibraryManagementSystem.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
+
+builder.Services.Configure<LibrarySettings>(
+    builder.Configuration.GetSection("LibrarySettings"));
 
 builder.Services.AddDbContext<LibraryDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("cs"),
@@ -20,11 +26,23 @@ builder.Services.AddIdentity<LibraryMember, IdentityRole>(options =>
     options.Password.RequireLowercase = true;
     options.Password.RequiredLength = 8;
     options.Password.RequiredUniqueChars = 2;
-}).AddEntityFrameworkStores<LibraryDbContext>();
 
-builder.Services.AddSession(options =>
+    options.User.RequireUniqueEmail = true;
+
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    options.Lockout.AllowedForNewUsers = true;
+}).AddEntityFrameworkStores<LibraryDbContext>()
+  .AddDefaultTokenProviders();
+
+builder.Services.ConfigureApplicationCookie(options =>
 {
-    options.IdleTimeout = TimeSpan.FromMinutes(30);
+    options.LoginPath = "/Account/Login";
+    options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+    options.SlidingExpiration = true;
 });
 
 builder.Services.AddScoped<IBookRepository, BookRepository>();
@@ -32,21 +50,27 @@ builder.Services.AddScoped<IAuthorRepository, AuthorRepository>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<IBorrowRepository, BorrowRepository>();
 builder.Services.AddScoped<IFineRepository, FineRepository>();
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
+builder.Services.AddScoped<IBorrowService, BorrowService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
 
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
+    app.UseHsts();
+    app.UseHttpsRedirection();
 }
 
 using (var scope = app.Services.CreateScope())
 {
-    await SeedDatabaseAsync(scope.ServiceProvider, builder.Configuration);
+    await DbSeeder.SeedDatabaseAsync(scope.ServiceProvider, builder.Configuration);
 }
 
 app.UseStaticFiles();
-app.UseSession();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -56,38 +80,3 @@ app.MapControllerRoute(
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
 app.Run();
-
-static async Task SeedDatabaseAsync(IServiceProvider serviceProvider, IConfiguration configuration)
-{
-    try
-    {
-        var roleManager = serviceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-        var userManager = serviceProvider.GetRequiredService<UserManager<LibraryMember>>();
-
-        string[] roles = { "Admin", "Member" };
-        foreach (var role in roles)
-        {
-            if (!await roleManager.RoleExistsAsync(role))
-            {
-                await roleManager.CreateAsync(new IdentityRole(role));
-            }
-        }
-
-        var adminUser = await userManager.FindByNameAsync("admin");
-        if (adminUser == null)
-        {
-            adminUser = new LibraryMember { UserName = "admin", Email = "admin@library.local" };
-            var adminPassword = configuration["AdminPassword"] ?? throw new InvalidOperationException("AdminPassword not configured. Set the AdminPassword environment variable or app setting.");
-            var result = await userManager.CreateAsync(adminUser, adminPassword);
-            if (result.Succeeded)
-            {
-                await userManager.AddToRoleAsync(adminUser, "Admin");
-            }
-        }
-    }
-    catch (Exception ex)
-    {
-        var logger = serviceProvider.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "An error occurred while seeding the database.");
-    }
-}

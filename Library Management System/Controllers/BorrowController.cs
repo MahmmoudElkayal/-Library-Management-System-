@@ -1,57 +1,82 @@
 using LibraryManagementSystem.Interfaces;
 using LibraryManagementSystem.Models;
+using LibraryManagementSystem.Options;
 using LibraryManagementSystem.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace LibraryManagementSystem.Controllers
 {
     [Authorize]
     public class BorrowController : Controller
     {
-        private readonly IBorrowRepository borrowRepo;
-        private readonly IBookRepository bookRepo;
-        private readonly IFineRepository fineRepo;
+        private readonly IUnitOfWork unitOfWork;
+        private readonly IBorrowService borrowService;
         private readonly UserManager<LibraryMember> userManager;
+        private readonly LibrarySettings settings;
+        private readonly ILogger<BorrowController> logger;
 
-        public BorrowController(IBorrowRepository borrowRepo, IBookRepository bookRepo, IFineRepository fineRepo, UserManager<LibraryMember> userManager)
+        public BorrowController(
+            IUnitOfWork unitOfWork,
+            IBorrowService borrowService,
+            UserManager<LibraryMember> userManager,
+            IOptions<LibrarySettings> settings,
+            ILogger<BorrowController> logger)
         {
-            this.borrowRepo = borrowRepo;
-            this.bookRepo = bookRepo;
-            this.fineRepo = fineRepo;
+            this.unitOfWork = unitOfWork;
+            this.borrowService = borrowService;
             this.userManager = userManager;
+            this.settings = settings.Value;
+            this.logger = logger;
         }
 
         [Authorize(Roles = "Admin")]
-        public IActionResult Index()
+        public async Task<IActionResult> Index(
+            string? search,
+            BorrowStatus? status,
+            bool overdueOnly = false,
+            int page = 1)
         {
-            List<BorrowRecord> records = borrowRepo.GetAllWithDetails();
-            return View("Index", records);
+            var vm = new BorrowFilterViewModel
+            {
+                Search = search,
+                Status = status,
+                OverdueOnly = overdueOnly,
+                LoanPeriodDays = settings.LoanPeriodDays,
+                DailyFineRate = settings.DailyFineRate,
+                Records = await unitOfWork.Borrows.SearchPagedAsync(
+                    search, status, overdueOnly, settings.LoanPeriodDays, page, 10)
+            };
+            return View("Index", vm);
         }
 
         [Authorize(Roles = "Admin")]
-        public IActionResult PendingRequests()
+        public async Task<IActionResult> PendingRequests()
         {
-            List<BorrowRecord> pending = borrowRepo.GetPendingRequests();
+            var pending = await unitOfWork.Borrows.GetPendingRequestsAsync();
             return View("PendingRequests", pending);
         }
 
         [Authorize(Roles = "Member")]
-        public IActionResult MyBorrows()
+        public async Task<IActionResult> MyBorrows()
         {
             var memberId = userManager.GetUserId(User) ?? "";
-            List<BorrowRecord> records = borrowRepo.GetByMemberId(memberId);
+            var records = await unitOfWork.Borrows.GetByMemberIdAsync(memberId);
+            ViewBag.LoanPeriodDays = settings.LoanPeriodDays;
             return View("MyBorrows", records);
         }
 
         [HttpGet]
         [Authorize(Roles = "Member")]
-        public IActionResult RequestBook()
+        public async Task<IActionResult> RequestBook(int? bookId = null)
         {
-            BorrowRequestViewModel vm = new BorrowRequestViewModel
+            var vm = new BorrowRequestViewModel
             {
-                Books = bookRepo.GetAll()
+                BookId = bookId ?? 0,
+                Books = await unitOfWork.Books.GetAvailableBooksAsync()
             };
             return View("RequestBook", vm);
         }
@@ -59,62 +84,94 @@ namespace LibraryManagementSystem.Controllers
         [HttpPost]
         [Authorize(Roles = "Member")]
         [ValidateAntiForgeryToken]
-        public IActionResult RequestBook(BorrowRequestViewModel vm)
+        public async Task<IActionResult> RequestBook(BorrowRequestViewModel vm)
         {
             if (ModelState.IsValid)
             {
                 try
                 {
                     var memberId = userManager.GetUserId(User) ?? "";
+                    var result = await borrowService.RequestBookAsync(vm.BookId, memberId);
+                    if (result.Succeeded)
+                    {
+                        TempData["Success"] = result.Message;
+                        return RedirectToAction(nameof(MyBorrows));
+                    }
 
-                    var existingRecord = borrowRepo.GetAll()
-                        .FirstOrDefault(br => br.BookId == vm.BookId && br.MemberId == memberId
-                            && (br.Status == BorrowStatus.Pending || br.Status == BorrowStatus.Borrowed));
-                    if (existingRecord != null)
-                    {
-                        ModelState.AddModelError("", "You already have a pending or active borrow for this book.");
-                    }
-                    else
-                    {
-                        BorrowRecord record = new BorrowRecord
-                        {
-                            BookId = vm.BookId,
-                            MemberId = memberId,
-                            RequestedDate = DateTime.Now,
-                            BorrowDate = null,
-                            ReturnDate = null,
-                            Status = BorrowStatus.Pending
-                        };
-                        borrowRepo.Add(record);
-                        borrowRepo.Save();
-                        TempData["Success"] = "Borrow request submitted successfully. An admin will review it shortly.";
-                        return RedirectToAction("MyBorrows");
-                    }
+                    ModelState.AddModelError("", result.Message ?? "Unable to submit borrow request.");
                 }
                 catch (Exception ex)
                 {
-                    ModelState.AddModelError("", ex.InnerException?.Message ?? ex.Message);
+                    logger.LogError(ex, "Error submitting borrow request for book {BookId}.", vm.BookId);
+                    ModelState.AddModelError("", "An error occurred while submitting your request. Please try again.");
                 }
             }
 
-            vm.Books = bookRepo.GetAll();
+            vm.Books = await unitOfWork.Books.GetAvailableBooksAsync();
             return View("RequestBook", vm);
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Member")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> QuickRequest(int bookId)
+        {
+            try
+            {
+                var memberId = userManager.GetUserId(User) ?? "";
+                var result = await borrowService.RequestBookAsync(bookId, memberId);
+                if (result.Succeeded)
+                {
+                    TempData["Success"] = result.Message;
+                    return RedirectToAction(nameof(MyBorrows));
+                }
+
+                TempData["Error"] = result.Message ?? "Unable to submit borrow request.";
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Error submitting quick borrow request for book {BookId}.", bookId);
+                TempData["Error"] = "An error occurred while submitting your request. Please try again.";
+            }
+
+            return RedirectToAction("Details", "Books", new { id = bookId });
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Member")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CancelRequest(int id)
+        {
+            var memberId = userManager.GetUserId(User) ?? "";
+            var result = await borrowService.CancelRequestAsync(id, memberId);
+            if (result.IsNotFound) return NotFound();
+
+            if (result.Succeeded)
+            {
+                TempData["Success"] = result.Message;
+            }
+            else
+            {
+                TempData["Error"] = result.Message;
+            }
+
+            return RedirectToAction(nameof(MyBorrows));
         }
 
         [HttpGet]
         [Authorize(Roles = "Admin")]
-        public IActionResult Approve(int id)
+        public async Task<IActionResult> Approve(int id)
         {
-            BorrowRecord? record = borrowRepo.GetByIdWithDetails(id);
+            var record = await unitOfWork.Borrows.GetByIdWithDetailsAsync(id);
             if (record == null) return NotFound();
 
             if (record.Status != BorrowStatus.Pending)
             {
                 TempData["Error"] = "This request has already been processed.";
-                return RedirectToAction("PendingRequests");
+                return RedirectToAction(nameof(PendingRequests));
             }
 
-            BorrowApproveViewModel vm = new BorrowApproveViewModel
+            var vm = new BorrowApproveViewModel
             {
                 Id = record.Id,
                 PickupDate = DateTime.Now
@@ -128,70 +185,66 @@ namespace LibraryManagementSystem.Controllers
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public IActionResult Approve(BorrowApproveViewModel vm)
+        public async Task<IActionResult> Approve(BorrowApproveViewModel vm)
         {
             if (ModelState.IsValid)
             {
                 try
                 {
-                    BorrowRecord? record = borrowRepo.GetById(vm.Id);
-                    if (record == null) return NotFound();
+                    var result = await borrowService.ApproveRequestAsync(vm.Id, vm.PickupDate);
+                    if (result.IsNotFound) return NotFound();
 
-                    if (record.Status != BorrowStatus.Pending)
+                    if (result.Succeeded)
                     {
-                        TempData["Error"] = "This request has already been processed.";
-                        return RedirectToAction("PendingRequests");
+                        TempData["Success"] = result.Message;
+                        return RedirectToAction(nameof(PendingRequests));
                     }
 
-                    record.BorrowDate = vm.PickupDate;
-                    record.Status = BorrowStatus.Borrowed;
-                    borrowRepo.Update(record);
-                    borrowRepo.Save();
-                    TempData["Success"] = "Borrow request approved successfully.";
-                    return RedirectToAction("PendingRequests");
+                    TempData["Error"] = result.Message;
+                    return RedirectToAction(nameof(PendingRequests));
                 }
                 catch (Exception ex)
                 {
-                    ModelState.AddModelError("", ex.InnerException?.Message ?? ex.Message);
+                    logger.LogError(ex, "Error approving borrow request {RecordId}.", vm.Id);
+                    ModelState.AddModelError("", "An error occurred while approving the request. Please try again.");
                 }
             }
 
-            BorrowRecord? r = borrowRepo.GetByIdWithDetails(vm.Id);
-            ViewBag.BookTitle = r?.Book?.Title;
-            ViewBag.MemberName = r?.Member?.UserName;
-            ViewBag.RequestedDate = r?.RequestedDate;
+            var record = await unitOfWork.Borrows.GetByIdWithDetailsAsync(vm.Id);
+            ViewBag.BookTitle = record?.Book?.Title;
+            ViewBag.MemberName = record?.Member?.UserName;
+            ViewBag.RequestedDate = record?.RequestedDate;
             return View("Approve", vm);
         }
 
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public IActionResult Reject(int id)
+        public async Task<IActionResult> Reject(int id)
         {
-            BorrowRecord? record = borrowRepo.GetById(id);
-            if (record == null) return NotFound();
+            var result = await borrowService.RejectRequestAsync(id);
+            if (result.IsNotFound) return NotFound();
 
-            if (record.Status != BorrowStatus.Pending)
+            if (result.Succeeded)
             {
-                TempData["Error"] = "This request has already been processed.";
-                return RedirectToAction("PendingRequests");
+                TempData["Success"] = result.Message;
+            }
+            else
+            {
+                TempData["Error"] = result.Message;
             }
 
-            record.Status = BorrowStatus.Rejected;
-            borrowRepo.Update(record);
-            borrowRepo.Save();
-            TempData["Success"] = "Borrow request rejected.";
-            return RedirectToAction("PendingRequests");
+            return RedirectToAction(nameof(PendingRequests));
         }
 
         [HttpGet]
         [Authorize(Roles = "Admin")]
-        public IActionResult Create()
+        public async Task<IActionResult> Create()
         {
-            BorrowAddViewModel vm = new BorrowAddViewModel
+            var vm = new BorrowAddViewModel
             {
-                Books = bookRepo.GetAll(),
-                Members = userManager.Users.ToList()
+                Books = await unitOfWork.Books.GetAvailableBooksAsync(),
+                Members = await userManager.Users.AsNoTracking().ToListAsync()
             };
             return View("Create", vm);
         }
@@ -199,89 +252,51 @@ namespace LibraryManagementSystem.Controllers
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public IActionResult Create(BorrowAddViewModel vm)
+        public async Task<IActionResult> Create(BorrowAddViewModel vm)
         {
             if (ModelState.IsValid)
             {
                 try
                 {
-                    BorrowRecord record = new BorrowRecord
+                    var result = await borrowService.CreateDirectBorrowAsync(vm.BookId, vm.MemberId);
+                    if (result.Succeeded)
                     {
-                        BookId = vm.BookId,
-                        MemberId = vm.MemberId,
-                        RequestedDate = DateTime.Now,
-                        BorrowDate = DateTime.Now,
-                        Status = BorrowStatus.Borrowed
-                    };
-                    borrowRepo.Add(record);
-                    borrowRepo.Save();
-                    TempData["Success"] = "Book borrowed successfully";
-                    return RedirectToAction("Index");
+                        TempData["Success"] = result.Message;
+                        return RedirectToAction(nameof(Index));
+                    }
+
+                    ModelState.AddModelError("", result.Message ?? "Unable to create borrow record.");
                 }
                 catch (Exception ex)
                 {
-                    ModelState.AddModelError("", ex.InnerException?.Message ?? ex.Message);
+                    logger.LogError(ex, "Error creating direct borrow for book {BookId} and member {MemberId}.", vm.BookId, vm.MemberId);
+                    ModelState.AddModelError("", "An error occurred while creating the borrow record. Please try again.");
                 }
             }
 
-            vm.Books = bookRepo.GetAll();
-            vm.Members = userManager.Users.ToList();
+            vm.Books = await unitOfWork.Books.GetAvailableBooksAsync();
+            vm.Members = await userManager.Users.AsNoTracking().ToListAsync();
             return View("Create", vm);
         }
 
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public IActionResult ReturnBook(int id)
+        public async Task<IActionResult> ReturnBook(int id)
         {
-            BorrowRecord? record = borrowRepo.GetById(id);
-            if (record == null) return NotFound();
+            var result = await borrowService.ReturnBookAsync(id);
+            if (result.IsNotFound) return NotFound();
 
-            var now = DateTime.Now;
-            record.ReturnDate = now;
-
-            if (record.BorrowDate.HasValue)
+            if (!result.Succeeded || result.IsWarning)
             {
-                const int maxBorrowDays = 14;
-                var dueDate = record.BorrowDate.Value.AddDays(maxBorrowDays);
-                if (now > dueDate)
-                {
-                    var overdueDays = (now - dueDate).Days;
-                    decimal fineAmount = overdueDays * 1m;
-
-                    record.Status = BorrowStatus.Overdue;
-                    borrowRepo.Update(record);
-                    borrowRepo.Save();
-
-                    Fine fine = new Fine
-                    {
-                        Amount = fineAmount,
-                        IsPaid = false,
-                        BorrowRecordId = record.Id,
-                        MemberId = record.MemberId
-                    };
-                    fineRepo.Add(fine);
-                    fineRepo.Save();
-
-                    TempData["Error"] = $"Book returned late by {overdueDays} day(s). Fine of ${fineAmount:F2} created.";
-                }
-                else
-                {
-                    record.Status = BorrowStatus.Returned;
-                    borrowRepo.Update(record);
-                    borrowRepo.Save();
-                    TempData["Success"] = "Book returned successfully.";
-                }
+                TempData["Error"] = result.Message;
             }
             else
             {
-                record.Status = BorrowStatus.Returned;
-                borrowRepo.Update(record);
-                borrowRepo.Save();
-                TempData["Success"] = "Book returned successfully.";
+                TempData["Success"] = result.Message;
             }
 
-            return RedirectToAction("Index");
+            return RedirectToAction(nameof(Index));
         }
     }
 }

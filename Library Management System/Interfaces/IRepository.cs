@@ -2,11 +2,10 @@ namespace LibraryManagementSystem.Interfaces
 {
     public interface IRepository<T> where T : class
     {
-        List<T> GetAll();
-        T? GetById(int id);
-        void Add(T entity);
+        Task<List<T>> GetAllAsync();
+        Task<T?> GetByIdAsync(int id);
+        Task AddAsync(T entity);
         void Update(T entity);
-        void Delete(int id);
-        void Save();
+        void Remove(T entity);
     }
 }
