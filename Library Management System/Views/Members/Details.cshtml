@@ -61,8 +61,8 @@
                             {
                                 <tr>
                                     <td>@record.Book?.Title</td>
-                                    <td>@record.RequestedDate.ToShortDateString()</td>
-                                    <td>@(record.ReturnDate?.ToShortDateString() ?? "-")</td>
+                                    <td>@record.RequestedDate.ToLocalDateString()</td>
+                                    <td>@record.ReturnDate.ToLocalDateString()</td>
                                     <td>@record.Status</td>
                                 </tr>
                             }

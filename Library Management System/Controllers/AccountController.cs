@@ -1,8 +1,10 @@
 using LibraryManagementSystem.Interfaces;
 using LibraryManagementSystem.Models;
 using LibraryManagementSystem.ViewModels;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LibraryManagementSystem.Controllers
 {
@@ -33,6 +35,7 @@ namespace LibraryManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AuthPolicy")]
         public async Task<IActionResult> Login(LoginViewModel vm)
         {
             if (ModelState.IsValid)
@@ -86,6 +89,7 @@ namespace LibraryManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AuthPolicy")]
         public async Task<IActionResult> Register(RegisterUserViewModel vm)
         {
             if (ModelState.IsValid)
@@ -109,7 +113,21 @@ namespace LibraryManagementSystem.Controllers
                     IdentityResult result = await userManager.CreateAsync(appUser, vm.Password);
                     if (result.Succeeded)
                     {
-                        await userManager.AddToRoleAsync(appUser, "Member");
+                        var roleResult = await userManager.AddToRoleAsync(appUser, "Member");
+                        if (!roleResult.Succeeded)
+                        {
+                            logger.LogError(
+                                "Failed to assign the Member role to {UserName}: {Errors}",
+                                vm.UserName,
+                                string.Join("; ", roleResult.Errors.Select(e => e.Description)));
+
+                            await userManager.DeleteAsync(appUser);
+                            fileStorage.DeleteImage(savedImage, "members");
+
+                            ModelState.AddModelError("", "An error occurred while creating your account. Please try again.");
+                            return View("Register", vm);
+                        }
+
                         await signInManager.SignInAsync(appUser, isPersistent: false);
                         return RedirectToAction("Index", "Home");
                     }
@@ -138,6 +156,7 @@ namespace LibraryManagementSystem.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize]
         public async Task<IActionResult> Logout()
         {
             await signInManager.SignOutAsync();

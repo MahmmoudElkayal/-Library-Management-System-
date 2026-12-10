@@ -54,26 +54,21 @@ namespace LibraryManagementSystem.Controllers
 
             if (ModelState.IsValid)
             {
-                if (!string.Equals(user.UserName, vm.UserName, StringComparison.OrdinalIgnoreCase))
+                var trimmedUserName = vm.UserName.Trim();
+                var trimmedEmail = string.IsNullOrWhiteSpace(vm.Email) ? null : vm.Email.Trim();
+
+                bool usernameChanged = !string.Equals(user.UserName, trimmedUserName, StringComparison.OrdinalIgnoreCase);
+                bool emailChanged = trimmedEmail != null && !string.Equals(user.Email, trimmedEmail, StringComparison.OrdinalIgnoreCase);
+
+                if (usernameChanged)
                 {
-                    var setUserName = await userManager.SetUserNameAsync(user, vm.UserName);
-                    if (!setUserName.Succeeded)
-                    {
-                        foreach (var e in setUserName.Errors) ModelState.AddModelError("", e.Description);
-                        vm.CurrentProfileImage = oldImage;
-                        return View("Profile", vm);
-                    }
+                    user.UserName = trimmedUserName;
                 }
 
-                if (!string.IsNullOrWhiteSpace(vm.Email) && !string.Equals(user.Email, vm.Email, StringComparison.OrdinalIgnoreCase))
+                if (emailChanged)
                 {
-                    var setEmail = await userManager.SetEmailAsync(user, vm.Email);
-                    if (!setEmail.Succeeded)
-                    {
-                        foreach (var e in setEmail.Errors) ModelState.AddModelError("", e.Description);
-                        vm.CurrentProfileImage = oldImage;
-                        return View("Profile", vm);
-                    }
+                    user.Email = trimmedEmail;
+                    user.EmailConfirmed = false;
                 }
 
                 user.Address = vm.Address;
@@ -94,6 +89,11 @@ namespace LibraryManagementSystem.Controllers
                         foreach (var e in updateResult.Errors) ModelState.AddModelError("", e.Description);
                         vm.CurrentProfileImage = oldImage;
                         return View("Profile", vm);
+                    }
+
+                    if (usernameChanged || emailChanged)
+                    {
+                        await userManager.UpdateSecurityStampAsync(user);
                     }
 
                     if (newImage != null && !string.IsNullOrEmpty(oldImage))

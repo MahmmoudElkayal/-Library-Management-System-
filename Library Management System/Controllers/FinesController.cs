@@ -89,7 +89,7 @@ namespace LibraryManagementSystem.Controllers
                         {
                             Amount = vm.Amount,
                             IsPaid = false,
-                            CreatedDate = DateTime.Now,
+                            CreatedDate = DateTime.UtcNow,
                             Reason = string.IsNullOrWhiteSpace(vm.Reason) ? "Manual fine" : vm.Reason.Trim(),
                             BorrowRecordId = vm.BorrowRecordId,
                             MemberId = vm.MemberId
@@ -130,7 +130,7 @@ namespace LibraryManagementSystem.Controllers
             }
 
             fine.IsPaid = true;
-            fine.PaidDate = DateTime.Now;
+            fine.PaidDate = DateTime.UtcNow;
             unitOfWork.Fines.Update(fine);
             await unitOfWork.SaveChangesAsync();
             TempData["Success"] = "Fine marked as paid.";

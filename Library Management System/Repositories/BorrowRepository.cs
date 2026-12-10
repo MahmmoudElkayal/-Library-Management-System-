@@ -146,7 +146,7 @@ namespace LibraryManagementSystem.Repositories
 
         private static Expression<Func<BorrowRecord, bool>> BuildOverduePredicate(int loanPeriodDays)
         {
-            var now = DateTime.Now;
+            var now = DateTime.UtcNow;
             var cutoff = now.AddDays(-loanPeriodDays);
             return br => br.Status == BorrowStatus.Borrowed &&
                          ((br.DueDate != null && br.DueDate < now) ||

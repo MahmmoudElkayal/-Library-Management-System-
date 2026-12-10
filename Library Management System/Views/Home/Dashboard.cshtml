@@ -104,7 +104,7 @@
                                 <tr>
                                     <td>@req.Book?.Title</td>
                                     <td>@req.Member?.UserName</td>
-                                    <td>@req.RequestedDate.ToShortDateString()</td>
+                                    <td>@req.RequestedDate.ToLocalDateString()</td>
                                     <td class="text-end">
                                         <a asp-controller="Borrow" asp-action="Approve" asp-route-id="@req.Id" class="btn btn-success btn-sm">Approve</a>
                                     </td>
@@ -146,7 +146,7 @@
                                 <tr>
                                     <td>@ov.Book?.Title</td>
                                     <td>@ov.Member?.UserName</td>
-                                    <td class="text-danger fw-semibold">@(due?.ToShortDateString() ?? "-")</td>
+                                    <td class="text-danger fw-semibold">@due.ToLocalDateString()</td>
                                     <td class="text-end">
                                         <form method="post" asp-controller="Borrow" asp-action="ReturnBook" asp-route-id="@ov.Id" style="display:inline;">
                                             <button type="submit" class="btn btn-danger btn-sm">Return</button>

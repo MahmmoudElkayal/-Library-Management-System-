@@ -43,12 +43,15 @@ namespace LibraryManagementSystem.Services
                 throw new InvalidOperationException("The uploaded file content does not match a valid image format.");
             }
 
-            var safeSubfolder = Path.GetFileName(subfolder);
-            var targetDir = Path.Combine(env.WebRootPath, "images", safeSubfolder);
+            var targetDir = GetValidatedSubfolderDirectory(subfolder);
             Directory.CreateDirectory(targetDir);
 
             var fileName = $"{Guid.NewGuid():N}{ext}";
-            var physicalPath = Path.Combine(targetDir, fileName);
+            var physicalPath = Path.GetFullPath(Path.Combine(targetDir, fileName));
+            if (!physicalPath.StartsWith(targetDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Invalid storage path.");
+            }
 
             using (var stream = File.Create(physicalPath))
             {
@@ -67,14 +70,16 @@ namespace LibraryManagementSystem.Services
 
             try
             {
-                var safeSubfolder = Path.GetFileName(subfolder);
-                var safeFileName = Path.GetFileName(fileName);
-                var physicalPath = Path.Combine(env.WebRootPath, "images", safeSubfolder, safeFileName);
+                var physicalPath = GetValidatedFilePath(subfolder, fileName);
 
                 if (File.Exists(physicalPath))
                 {
                     File.Delete(physicalPath);
                 }
+            }
+            catch (InvalidOperationException ex)
+            {
+                logger.LogWarning(ex, "Refused to delete image file {FileName} in {Subfolder}: invalid storage path.", fileName, subfolder);
             }
             catch (IOException ex)
             {
@@ -84,6 +89,62 @@ namespace LibraryManagementSystem.Services
             {
                 logger.LogWarning(ex, "Unauthorized to delete image file {FileName} in {Subfolder}.", fileName, subfolder);
             }
+        }
+
+        private static bool IsValidSingleSegment(string? segment)
+        {
+            if (string.IsNullOrWhiteSpace(segment))
+            {
+                return false;
+            }
+
+            if (segment == "." || segment == "..")
+            {
+                return false;
+            }
+
+            if (segment.Contains('/') || segment.Contains('\\'))
+            {
+                return false;
+            }
+
+            return Path.GetFileName(segment) == segment;
+        }
+
+        private string GetValidatedSubfolderDirectory(string subfolder)
+        {
+            if (!IsValidSingleSegment(subfolder))
+            {
+                throw new InvalidOperationException("Invalid storage path.");
+            }
+
+            var imagesRoot = Path.GetFullPath(Path.Combine(env.WebRootPath, "images"));
+            var targetDir = Path.GetFullPath(Path.Combine(imagesRoot, subfolder));
+
+            if (!targetDir.StartsWith(imagesRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Invalid storage path.");
+            }
+
+            return targetDir;
+        }
+
+        private string GetValidatedFilePath(string subfolder, string fileName)
+        {
+            if (!IsValidSingleSegment(fileName))
+            {
+                throw new InvalidOperationException("Invalid storage path.");
+            }
+
+            var targetDir = GetValidatedSubfolderDirectory(subfolder);
+            var fullPath = Path.GetFullPath(Path.Combine(targetDir, fileName));
+
+            if (!fullPath.StartsWith(targetDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Invalid storage path.");
+            }
+
+            return fullPath;
         }
     }
 }

@@ -55,7 +55,7 @@ namespace LibraryManagementSystem.Models
             modelBuilder.Entity<Fine>(entity =>
             {
                 entity.Property(f => f.Amount).HasColumnType("decimal(18,2)");
-                entity.Property(f => f.CreatedDate).HasDefaultValueSql("GETDATE()");
+                entity.Property(f => f.CreatedDate).HasDefaultValueSql("GETUTCDATE()");
                 entity.HasIndex(f => f.IsPaid);
 
                 entity.HasOne(f => f.BorrowRecord)

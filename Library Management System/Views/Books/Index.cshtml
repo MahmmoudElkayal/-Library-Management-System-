@@ -105,7 +105,7 @@ else
                         @if (User.IsInRole("Admin"))
                         {
                             <a asp-controller="Books" asp-action="Edit" asp-route-id="@book.Id" class="btn btn-warning btn-sm">Edit</a>
-                            <form method="post" asp-controller="Books" asp-action="Delete" asp-route-id="@book.Id" style="display:inline;" onsubmit="return confirm('Are you sure?')">
+                            <form method="post" asp-controller="Books" asp-action="Delete" asp-route-id="@book.Id" style="display:inline;" data-confirm="Are you sure?">
                                 <button type="submit" class="btn btn-danger btn-sm">Delete</button>
                             </form>
                         }

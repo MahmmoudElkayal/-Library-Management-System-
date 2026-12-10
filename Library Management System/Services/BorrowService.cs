@@ -1,6 +1,8 @@
+using LibraryManagementSystem.Helpers;
 using LibraryManagementSystem.Interfaces;
 using LibraryManagementSystem.Models;
 using LibraryManagementSystem.Options;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -10,15 +12,18 @@ namespace LibraryManagementSystem.Services
     {
         private readonly IUnitOfWork unitOfWork;
         private readonly LibrarySettings settings;
+        private readonly UserManager<LibraryMember> userManager;
         private readonly ILogger<BorrowService> logger;
 
         public BorrowService(
             IUnitOfWork unitOfWork,
             IOptions<LibrarySettings> settings,
+            UserManager<LibraryMember> userManager,
             ILogger<BorrowService> logger)
         {
             this.unitOfWork = unitOfWork;
             this.settings = settings.Value;
+            this.userManager = userManager;
             this.logger = logger;
         }
 
@@ -54,7 +59,7 @@ namespace LibraryManagementSystem.Services
             {
                 BookId = bookId,
                 MemberId = memberId,
-                RequestedDate = DateTime.Now,
+                RequestedDate = DateTime.UtcNow,
                 BorrowDate = null,
                 DueDate = null,
                 ReturnDate = null,
@@ -90,8 +95,10 @@ namespace LibraryManagementSystem.Services
             book.AvailableCopies--;
             unitOfWork.Books.Update(book);
 
-            record.BorrowDate = pickupDate;
-            record.DueDate = pickupDate.AddDays(settings.LoanPeriodDays);
+            var pickupUtc = pickupDate.NormalizeLocalInputToUtc();
+
+            record.BorrowDate = pickupUtc;
+            record.DueDate = pickupUtc.AddDays(settings.LoanPeriodDays);
             record.Status = BorrowStatus.Borrowed;
             unitOfWork.Borrows.Update(record);
 
@@ -149,6 +156,12 @@ namespace LibraryManagementSystem.Services
 
         public async Task<ServiceResult> CreateDirectBorrowAsync(int bookId, string memberId)
         {
+            var member = await userManager.FindByIdAsync(memberId);
+            if (member == null)
+            {
+                return ServiceResult.Fail("Selected member was not found.");
+            }
+
             var book = await unitOfWork.Books.GetByIdAsync(bookId);
             if (book == null)
             {
@@ -168,7 +181,7 @@ namespace LibraryManagementSystem.Services
             book.AvailableCopies--;
             unitOfWork.Books.Update(book);
 
-            var now = DateTime.Now;
+            var now = DateTime.UtcNow;
             var record = new BorrowRecord
             {
                 BookId = bookId,
@@ -206,13 +219,14 @@ namespace LibraryManagementSystem.Services
                 unitOfWork.Books.Update(book);
             }
 
-            var now = DateTime.Now;
+            var now = DateTime.UtcNow;
             record.ReturnDate = now;
 
             var dueDate = record.DueDate ?? record.BorrowDate?.AddDays(settings.LoanPeriodDays);
-            if (dueDate.HasValue && now > dueDate.Value)
+            var dueDateUtc = dueDate?.EnsureUtc();
+            if (dueDateUtc.HasValue && now > dueDateUtc.Value)
             {
-                int overdueDays = Math.Max(1, (int)Math.Ceiling((now - dueDate.Value).TotalDays));
+                int overdueDays = Math.Max(1, (int)Math.Ceiling((now - dueDateUtc.Value).TotalDays));
                 decimal fineAmount = overdueDays * settings.DailyFineRate;
 
                 record.Status = BorrowStatus.Overdue;

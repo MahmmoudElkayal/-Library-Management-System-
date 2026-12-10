@@ -8,7 +8,7 @@ namespace LibraryManagementSystem.Models
         public int Id { get; set; }
         public decimal Amount { get; set; }
         public bool IsPaid { get; set; }
-        public DateTime CreatedDate { get; set; } = DateTime.Now;
+        public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
         public DateTime? PaidDate { get; set; }
 
         [MaxLength(250)]

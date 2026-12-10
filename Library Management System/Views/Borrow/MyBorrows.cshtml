@@ -35,7 +35,7 @@ else
                 var dueDate = record.DueDate ?? record.BorrowDate?.AddDays(loanPeriodDays);
                 bool isCurrentlyOverdue = record.Status == BorrowStatus.Borrowed
                     && dueDate.HasValue
-                    && DateTime.Now > dueDate.Value;
+                    && DateTime.UtcNow > dueDate.Value.EnsureUtc();
 
                 <tr>
                     <td>
@@ -43,10 +43,10 @@ else
                             @record.Book?.Title
                         </a>
                     </td>
-                    <td>@record.RequestedDate.ToShortDateString()</td>
-                    <td>@(record.BorrowDate?.ToShortDateString() ?? "-")</td>
-                    <td class="@(isCurrentlyOverdue ? "text-danger fw-semibold" : "")">@(dueDate?.ToShortDateString() ?? "-")</td>
-                    <td>@(record.ReturnDate?.ToShortDateString() ?? "-")</td>
+                    <td>@record.RequestedDate.ToLocalDateString()</td>
+                    <td>@record.BorrowDate.ToLocalDateString()</td>
+                    <td class="@(isCurrentlyOverdue ? "text-danger fw-semibold" : "")">@dueDate.ToLocalDateString()</td>
+                    <td>@record.ReturnDate.ToLocalDateString()</td>
                     <td>
                         @switch (record.Status)
                         {
@@ -77,7 +77,7 @@ else
                     <td>
                         @if (record.Status == BorrowStatus.Pending)
                         {
-                            <form method="post" asp-controller="Borrow" asp-action="CancelRequest" asp-route-id="@record.Id" style="display:inline;" onsubmit="return confirm('Cancel this borrow request?')">
+                            <form method="post" asp-controller="Borrow" asp-action="CancelRequest" asp-route-id="@record.Id" style="display:inline;" data-confirm="Cancel this borrow request?">
                                 <button type="submit" class="btn btn-outline-danger btn-sm">Cancel Request</button>
                             </form>
                         }

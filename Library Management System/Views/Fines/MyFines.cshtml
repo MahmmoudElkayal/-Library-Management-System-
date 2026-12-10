@@ -49,7 +49,7 @@ else
                 <tr>
                     <td>@(fine.BorrowRecord?.Book?.Title ?? $"Borrow #{fine.BorrowRecordId}")</td>
                     <td>@(fine.Reason ?? "-")</td>
-                    <td>@fine.CreatedDate.ToShortDateString()</td>
+                    <td>@fine.CreatedDate.ToLocalDateString()</td>
                     <td class="fw-semibold">@fine.Amount.ToString("C")</td>
                     <td>
                         @if (fine.IsPaid)
@@ -61,7 +61,7 @@ else
                             <span class="badge bg-danger">Unpaid</span>
                         }
                     </td>
-                    <td>@(fine.PaidDate?.ToShortDateString() ?? "-")</td>
+                    <td>@fine.PaidDate.ToLocalDateString()</td>
                 </tr>
             }
         </tbody>

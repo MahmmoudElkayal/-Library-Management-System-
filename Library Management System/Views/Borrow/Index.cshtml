@@ -66,16 +66,16 @@ else
                 var dueDate = record.DueDate ?? record.BorrowDate?.AddDays(Model.LoanPeriodDays);
                 bool isCurrentlyOverdue = record.Status == BorrowStatus.Borrowed
                     && dueDate.HasValue
-                    && DateTime.Now > dueDate.Value;
+                    && DateTime.UtcNow > dueDate.Value.EnsureUtc();
 
                 <tr>
                     <td>@record.Id</td>
                     <td>@record.Book?.Title</td>
                     <td>@record.Member?.UserName</td>
-                    <td>@record.RequestedDate.ToShortDateString()</td>
-                    <td>@(record.BorrowDate?.ToShortDateString() ?? "-")</td>
-                    <td class="@(isCurrentlyOverdue ? "text-danger fw-semibold" : "")">@(dueDate?.ToShortDateString() ?? "-")</td>
-                    <td>@(record.ReturnDate?.ToShortDateString() ?? "-")</td>
+                    <td>@record.RequestedDate.ToLocalDateString()</td>
+                    <td>@record.BorrowDate.ToLocalDateString()</td>
+                    <td class="@(isCurrentlyOverdue ? "text-danger fw-semibold" : "")">@dueDate.ToLocalDateString()</td>
+                    <td>@record.ReturnDate.ToLocalDateString()</td>
                     <td>
                         @switch (record.Status)
                         {

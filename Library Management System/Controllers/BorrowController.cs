@@ -1,3 +1,4 @@
+using LibraryManagementSystem.Helpers;
 using LibraryManagementSystem.Interfaces;
 using LibraryManagementSystem.Models;
 using LibraryManagementSystem.Options;
@@ -171,14 +172,15 @@ namespace LibraryManagementSystem.Controllers
                 return RedirectToAction(nameof(PendingRequests));
             }
 
+            var localNow = DateTime.Now;
             var vm = new BorrowApproveViewModel
             {
                 Id = record.Id,
-                PickupDate = DateTime.Now
+                PickupDate = new DateTime(localNow.Year, localNow.Month, localNow.Day, localNow.Hour, localNow.Minute, 0, DateTimeKind.Local)
             };
             ViewBag.BookTitle = record.Book?.Title;
             ViewBag.MemberName = record.Member?.UserName;
-            ViewBag.RequestedDate = record.RequestedDate;
+            ViewBag.RequestedDate = record.RequestedDate.ToLocalDateTimeString();
             return View("Approve", vm);
         }
 
@@ -213,7 +215,7 @@ namespace LibraryManagementSystem.Controllers
             var record = await unitOfWork.Borrows.GetByIdWithDetailsAsync(vm.Id);
             ViewBag.BookTitle = record?.Book?.Title;
             ViewBag.MemberName = record?.Member?.UserName;
-            ViewBag.RequestedDate = record?.RequestedDate;
+            ViewBag.RequestedDate = record?.RequestedDate.ToLocalDateTimeString();
             return View("Approve", vm);
         }
 
@@ -287,9 +289,13 @@ namespace LibraryManagementSystem.Controllers
             var result = await borrowService.ReturnBookAsync(id);
             if (result.IsNotFound) return NotFound();
 
-            if (!result.Succeeded || result.IsWarning)
+            if (!result.Succeeded)
             {
                 TempData["Error"] = result.Message;
+            }
+            else if (result.IsWarning)
+            {
+                TempData["Warning"] = result.Message;
             }
             else
             {
