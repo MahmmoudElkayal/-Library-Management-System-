@@ -1,0 +1,95 @@
+@model MemberListViewModel
+@{ ViewData["Title"] = "Members"; }
+
+<h1>Members Directory</h1>
+
+<form method="get" asp-controller="Members" asp-action="Index" class="filter-bar mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-10">
+            <label class="form-label small text-muted mb-1">Search</label>
+            <input type="text" name="search" value="@Model.Search" class="form-control" placeholder="Search by username or email..." />
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Search</button>
+            <a asp-controller="Members" asp-action="Index" class="btn btn-outline-secondary btn-sm">Clear</a>
+        </div>
+    </div>
+</form>
+
+@if (!Model.Members.Items.Any())
+{
+    <div class="alert alert-info">No members found.</div>
+}
+else
+{
+    <table class="table table-bordered table-hover bg-white align-middle">
+        <thead class="table-dark">
+            <tr>
+                <th>User</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Active Borrows</th>
+                <th>Total Borrows</th>
+                <th>Unpaid Fines</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var member in Model.Members.Items)
+            {
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            @if (!string.IsNullOrEmpty(member.ProfileImage))
+                            {
+                                <img src="~/images/members/@member.ProfileImage" alt="@member.UserName" style="width:36px;height:36px;object-fit:cover;border-radius:50%;" />
+                            }
+                            <span class="fw-semibold">@member.UserName</span>
+                        </div>
+                    </td>
+                    <td>@member.Email</td>
+                    <td>
+                        @if (member.IsAdmin)
+                        {
+                            <span class="badge bg-dark">Admin</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success">Member</span>
+                        }
+                    </td>
+                    <td>@member.ActiveBorrowsCount</td>
+                    <td>@member.TotalBorrowsCount</td>
+                    <td>
+                        @if (member.UnpaidFinesTotal > 0)
+                        {
+                            <span class="text-danger fw-semibold">@member.UnpaidFinesTotal.ToString("C")</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">$0.00</span>
+                        }
+                    </td>
+                    <td>
+                        <a asp-controller="Members" asp-action="Details" asp-route-id="@member.Id" class="btn btn-primary btn-sm">Details</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <partial name="_Pagination" model="@(new PaginationViewModel
+    {
+        Page = Model.Members.Page,
+        TotalPages = Model.Members.TotalPages,
+        HasPrevious = Model.Members.HasPrevious,
+        HasNext = Model.Members.HasNext,
+        TotalCount = Model.Members.TotalCount,
+        Controller = "Members",
+        Action = "Index",
+        RouteValues = new Dictionary<string, string?>
+        {
+            ["search"] = Model.Search
+        }
+    })" />
+}

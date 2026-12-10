@@ -4,84 +4,150 @@ using LibraryManagementSystem.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
 
 namespace LibraryManagementSystem.Controllers
 {
-    [Authorize(Roles = "Admin")]
+    [Authorize]
     public class FinesController : Controller
     {
-        private readonly IFineRepository fineRepo;
-        private readonly IBorrowRepository borrowRepo;
+        private readonly IUnitOfWork unitOfWork;
         private readonly UserManager<LibraryMember> userManager;
+        private readonly ILogger<FinesController> logger;
 
-        public FinesController(IFineRepository fineRepo, IBorrowRepository borrowRepo, UserManager<LibraryMember> userManager)
+        public FinesController(
+            IUnitOfWork unitOfWork,
+            UserManager<LibraryMember> userManager,
+            ILogger<FinesController> logger)
         {
-            this.fineRepo = fineRepo;
-            this.borrowRepo = borrowRepo;
+            this.unitOfWork = unitOfWork;
             this.userManager = userManager;
+            this.logger = logger;
         }
 
-        public IActionResult Index()
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Index(string? search, bool? isPaid, int page = 1)
         {
-            List<Fine> fines = fineRepo.GetAll();
-            return View("Index", fines);
+            var (_, totalUnpaid) = await unitOfWork.Fines.GetUnpaidStatsAsync();
+            var vm = new FineFilterViewModel
+            {
+                Search = search,
+                IsPaid = isPaid,
+                TotalUnpaidAmount = totalUnpaid,
+                Fines = await unitOfWork.Fines.SearchPagedAsync(search, isPaid, page, 10)
+            };
+            return View("Index", vm);
         }
 
         [HttpGet]
-        public IActionResult Create()
+        [Authorize(Roles = "Member")]
+        public async Task<IActionResult> MyFines()
         {
-            FineAddViewModel vm = new FineAddViewModel
+            var memberId = userManager.GetUserId(User) ?? "";
+            var fines = await unitOfWork.Fines.GetByMemberIdAsync(memberId);
+
+            var vm = new MyFinesViewModel
             {
-                Members = userManager.Users.ToList(),
-                BorrowRecords = borrowRepo.GetAll()
+                Fines = fines,
+                TotalUnpaidAmount = fines.Where(f => !f.IsPaid).Sum(f => f.Amount),
+                TotalPaidAmount = fines.Where(f => f.IsPaid).Sum(f => f.Amount)
             };
+            return View("MyFines", vm);
+        }
+
+        [HttpGet]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Create()
+        {
+            var vm = new FineAddViewModel();
+            await LoadCreateDropdownsAsync(vm);
             return View("Create", vm);
         }
 
         [HttpPost]
+        [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public IActionResult Create(FineAddViewModel vm)
+        public async Task<IActionResult> Create(FineAddViewModel vm)
         {
             if (ModelState.IsValid)
             {
                 try
                 {
-                    Fine fine = new Fine
+                    var borrowRecord = await unitOfWork.Borrows.GetByIdAsync(vm.BorrowRecordId);
+                    if (borrowRecord == null)
                     {
-                        Amount = vm.Amount,
-                        IsPaid = false,
-                        BorrowRecordId = vm.BorrowRecordId,
-                        MemberId = vm.MemberId
-                    };
-                    fineRepo.Add(fine);
-                    fineRepo.Save();
-                    TempData["Success"] = "Fine created successfully";
-                    return RedirectToAction("Index");
+                        ModelState.AddModelError(nameof(vm.BorrowRecordId), "Selected borrow record was not found.");
+                    }
+                    else if (!string.Equals(borrowRecord.MemberId, vm.MemberId, StringComparison.Ordinal))
+                    {
+                        ModelState.AddModelError(nameof(vm.BorrowRecordId), "Selected borrow record does not belong to the chosen member.");
+                    }
+                    else
+                    {
+                        var fine = new Fine
+                        {
+                            Amount = vm.Amount,
+                            IsPaid = false,
+                            CreatedDate = DateTime.UtcNow,
+                            Reason = string.IsNullOrWhiteSpace(vm.Reason) ? "Manual fine" : vm.Reason.Trim(),
+                            BorrowRecordId = vm.BorrowRecordId,
+                            MemberId = vm.MemberId
+                        };
+                        await unitOfWork.Fines.AddAsync(fine);
+                        await unitOfWork.SaveChangesAsync();
+                        TempData["Success"] = "Fine created successfully.";
+                        return RedirectToAction(nameof(Index));
+                    }
                 }
                 catch (Exception ex)
                 {
-                    ModelState.AddModelError("", ex.InnerException?.Message ?? ex.Message);
+                    logger.LogError(ex, "Failed to create fine for member {MemberId} and borrow record {BorrowRecordId}.", vm.MemberId, vm.BorrowRecordId);
+                    ModelState.AddModelError("", "An error occurred while creating the fine. Please try again.");
                 }
             }
 
-            vm.Members = userManager.Users.ToList();
-            vm.BorrowRecords = borrowRepo.GetAll();
+            await LoadCreateDropdownsAsync(vm);
             return View("Create", vm);
         }
 
         [HttpPost]
+        [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public IActionResult MarkPaid(int id)
+        public async Task<IActionResult> MarkPaid(int id)
         {
-            Fine? fine = fineRepo.GetById(id);
-            if (fine != null)
+            var fine = await unitOfWork.Fines.GetByIdAsync(id);
+            if (fine == null)
             {
-                fine.IsPaid = true;
-                fineRepo.Update(fine);
-                fineRepo.Save();
-                TempData["Success"] = "Fine marked as paid";
+                TempData["Error"] = "Fine not found.";
+                return RedirectToAction(nameof(Index));
             }
-            return RedirectToAction("Index");
+
+            if (fine.IsPaid)
+            {
+                TempData["Error"] = "This fine is already marked as paid.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            fine.IsPaid = true;
+            fine.PaidDate = DateTime.UtcNow;
+            unitOfWork.Fines.Update(fine);
+            await unitOfWork.SaveChangesAsync();
+            TempData["Success"] = "Fine marked as paid.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        private async Task LoadCreateDropdownsAsync(FineAddViewModel vm)
+        {
+            vm.Members = await userManager.Users.AsNoTracking().ToListAsync();
+            var borrows = await unitOfWork.Borrows.GetAllWithDetailsAsync();
+            vm.BorrowRecordOptions = borrows
+                .Select(br => new SelectListItem
+                {
+                    Value = br.Id.ToString(),
+                    Text = $"#{br.Id} - {br.Book?.Title ?? "Unknown Book"} ({br.Member?.UserName ?? "Unknown Member"})"
+                })
+                .ToList();
         }
     }
 }

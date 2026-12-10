@@ -1,0 +1,120 @@
+@model MemberDetailsViewModel
+@{ ViewData["Title"] = "Member Details"; }
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="mb-0">Member Profile</h1>
+    <a asp-controller="Members" asp-action="Index" class="btn btn-secondary">Back to Members</a>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body d-flex align-items-center gap-4 flex-wrap">
+        @if (!string.IsNullOrEmpty(Model.Member.ProfileImage))
+        {
+            <img src="~/images/members/@Model.Member.ProfileImage" alt="@Model.Member.UserName" style="width:90px;height:90px;object-fit:cover;border-radius:50%;" />
+        }
+        <div>
+            <h4 class="mb-1">
+                @Model.Member.UserName
+                @if (Model.IsAdmin)
+                {
+                    <span class="badge bg-dark ms-1">Admin</span>
+                }
+                else
+                {
+                    <span class="badge bg-success ms-1">Member</span>
+                }
+            </h4>
+            <p class="mb-1 text-muted"><strong>Email:</strong> @(Model.Member.Email ?? "-")</p>
+            <p class="mb-1 text-muted"><strong>Address:</strong> @(Model.Member.Address ?? "-")</p>
+            <p class="mb-0">
+                <strong>Unpaid Fines:</strong>
+                <span class="@(Model.TotalUnpaidFines > 0 ? "text-danger fw-bold" : "text-success")">@Model.TotalUnpaidFines.ToString("C")</span>
+            </p>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">Borrow History (@Model.BorrowHistory.Count)</h5>
+            </div>
+            <div class="card-body p-0">
+                @if (!Model.BorrowHistory.Any())
+                {
+                    <div class="p-3 text-muted">No borrow records.</div>
+                }
+                else
+                {
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Book</th>
+                                <th>Requested</th>
+                                <th>Returned</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var record in Model.BorrowHistory)
+                            {
+                                <tr>
+                                    <td>@record.Book?.Title</td>
+                                    <td>@record.RequestedDate.ToLocalDateString()</td>
+                                    <td>@record.ReturnDate.ToLocalDateString()</td>
+                                    <td>@record.Status</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">Fines (@Model.Fines.Count)</h5>
+            </div>
+            <div class="card-body p-0">
+                @if (!Model.Fines.Any())
+                {
+                    <div class="p-3 text-muted">No fines recorded.</div>
+                }
+                else
+                {
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Book</th>
+                                <th>Amount</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var fine in Model.Fines)
+                            {
+                                <tr>
+                                    <td>@(fine.BorrowRecord?.Book?.Title ?? $"#{fine.BorrowRecordId}")</td>
+                                    <td>@fine.Amount.ToString("C")</td>
+                                    <td>
+                                        @if (fine.IsPaid)
+                                        {
+                                            <span class="badge bg-success">Paid</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger">Unpaid</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+</div>

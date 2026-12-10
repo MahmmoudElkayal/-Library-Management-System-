@@ -1,37 +1,162 @@
+@model DashboardViewModel
 @{ ViewData["Title"] = "Admin Dashboard"; }
 
-<h1>Admin Dashboard</h1>
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">Admin Dashboard</h1>
+        <small class="text-muted">Live library overview &bull; @Model.TotalAuthors authors &bull; @Model.TotalCategories categories</small>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-controller="Books" asp-action="Create" class="btn btn-success btn-sm">+ Add Book</a>
+        <a asp-controller="Borrow" asp-action="Create" class="btn btn-primary btn-sm">+ Direct Borrow</a>
+    </div>
+</div>
 
-<div class="row">
-    <div class="col-md-3 mb-3">
-        <div class="card text-white bg-primary">
+<div class="row g-3 mb-4">
+    <div class="col-md-4 col-lg-2">
+        <div class="card text-white bg-primary stat-card h-100">
             <div class="card-body">
-                <h5 class="card-title">Books</h5>
-                <a asp-controller="Books" asp-action="Index" class="btn btn-light btn-sm">Manage Books</a>
+                <div class="small text-white-50">Total Books</div>
+                <div class="fs-3 fw-bold">@Model.TotalBooks</div>
+                <div class="small mb-2">@Model.TotalCopies total copies</div>
+                <a asp-controller="Books" asp-action="Index" class="btn btn-light btn-sm w-100">Manage</a>
             </div>
         </div>
     </div>
-    <div class="col-md-3 mb-3">
-        <div class="card text-white bg-success">
+    <div class="col-md-4 col-lg-2">
+        <div class="card text-white bg-success stat-card h-100">
             <div class="card-body">
-                <h5 class="card-title">Authors</h5>
-                <a asp-controller="Authors" asp-action="Index" class="btn btn-light btn-sm">Manage Authors</a>
+                <div class="small text-white-50">Available Titles</div>
+                <div class="fs-3 fw-bold">@Model.AvailableBooksCount</div>
+                <div class="small mb-2">Ready to lend</div>
+                <a asp-controller="Books" asp-action="Index" asp-route-availableOnly="true" class="btn btn-light btn-sm w-100">View</a>
             </div>
         </div>
     </div>
-    <div class="col-md-3 mb-3">
-        <div class="card text-white bg-warning">
+    <div class="col-md-4 col-lg-2">
+        <div class="card text-white bg-dark stat-card h-100">
             <div class="card-body">
-                <h5 class="card-title">Categories</h5>
-                <a asp-controller="Categories" asp-action="Index" class="btn btn-light btn-sm">Manage Categories</a>
+                <div class="small text-white-50">Members</div>
+                <div class="fs-3 fw-bold">@Model.TotalMembers</div>
+                <div class="small mb-2">Registered users</div>
+                <a asp-controller="Members" asp-action="Index" class="btn btn-light btn-sm w-100">Directory</a>
             </div>
         </div>
     </div>
-    <div class="col-md-3 mb-3">
-        <div class="card text-white bg-info">
+    <div class="col-md-4 col-lg-2">
+        <div class="card text-white bg-info stat-card h-100">
             <div class="card-body">
-                <h5 class="card-title">Borrows</h5>
-                <a asp-controller="Borrow" asp-action="Index" class="btn btn-light btn-sm">Manage Borrows</a>
+                <div class="small">Active Borrows</div>
+                <div class="fs-3 fw-bold">@Model.ActiveBorrowsCount</div>
+                <div class="small mb-2">Currently checked out</div>
+                <a asp-controller="Borrow" asp-action="Index" asp-route-status="@BorrowStatus.Borrowed" class="btn btn-light btn-sm w-100">View</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4 col-lg-2">
+        <div class="card text-dark bg-warning stat-card h-100">
+            <div class="card-body">
+                <div class="small">Pending Requests</div>
+                <div class="fs-3 fw-bold">@Model.PendingRequestsCount</div>
+                <div class="small mb-2">Awaiting approval</div>
+                <a asp-controller="Borrow" asp-action="PendingRequests" class="btn btn-dark btn-sm w-100">Review</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4 col-lg-2">
+        <div class="card text-white bg-danger stat-card h-100">
+            <div class="card-body">
+                <div class="small text-white-50">Overdue / Fines</div>
+                <div class="fs-3 fw-bold">@Model.OverdueBorrowsCount</div>
+                <div class="small mb-2">@Model.UnpaidFinesCount unpaid (@Model.TotalUnpaidFinesAmount.ToString("C"))</div>
+                <a asp-controller="Fines" asp-action="Index" asp-route-isPaid="false" class="btn btn-light btn-sm w-100">Fines</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Recent Pending Requests</h5>
+                <a asp-controller="Borrow" asp-action="PendingRequests" class="btn btn-outline-primary btn-sm">View All</a>
+            </div>
+            <div class="card-body p-0">
+                @if (!Model.RecentPendingRequests.Any())
+                {
+                    <div class="p-3 text-muted">No pending borrow requests.</div>
+                }
+                else
+                {
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Book</th>
+                                <th>Member</th>
+                                <th>Requested</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var req in Model.RecentPendingRequests)
+                            {
+                                <tr>
+                                    <td>@req.Book?.Title</td>
+                                    <td>@req.Member?.UserName</td>
+                                    <td>@req.RequestedDate.ToLocalDateString()</td>
+                                    <td class="text-end">
+                                        <a asp-controller="Borrow" asp-action="Approve" asp-route-id="@req.Id" class="btn btn-success btn-sm">Approve</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Currently Overdue Loans</h5>
+                <a asp-controller="Borrow" asp-action="Index" asp-route-overdueOnly="true" class="btn btn-outline-danger btn-sm">View All</a>
+            </div>
+            <div class="card-body p-0">
+                @if (!Model.RecentOverdueBorrows.Any())
+                {
+                    <div class="p-3 text-muted">No overdue loans right now.</div>
+                }
+                else
+                {
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Book</th>
+                                <th>Member</th>
+                                <th>Due Date</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var ov in Model.RecentOverdueBorrows)
+                            {
+                                var due = ov.DueDate ?? ov.BorrowDate?.AddDays(Model.LoanPeriodDays);
+                                <tr>
+                                    <td>@ov.Book?.Title</td>
+                                    <td>@ov.Member?.UserName</td>
+                                    <td class="text-danger fw-semibold">@due.ToLocalDateString()</td>
+                                    <td class="text-end">
+                                        <form method="post" asp-controller="Borrow" asp-action="ReturnBook" asp-route-id="@ov.Id" style="display:inline;">
+                                            <button type="submit" class="btn btn-danger btn-sm">Return</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
             </div>
         </div>
     </div>

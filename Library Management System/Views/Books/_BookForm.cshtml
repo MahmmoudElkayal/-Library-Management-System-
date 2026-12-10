@@ -6,10 +6,28 @@
     <span asp-validation-for="Title" class="text-danger"></span>
 </div>
 
+<div class="row">
+    <div class="col-md-4 mb-3">
+        <label asp-for="ISBN" class="form-label"></label>
+        <input asp-for="ISBN" class="form-control" />
+        <span asp-validation-for="ISBN" class="text-danger"></span>
+    </div>
+    <div class="col-md-4 mb-3">
+        <label asp-for="PublishedYear" class="form-label"></label>
+        <input asp-for="PublishedYear" class="form-control" type="number" />
+        <span asp-validation-for="PublishedYear" class="text-danger"></span>
+    </div>
+    <div class="col-md-4 mb-3">
+        <label asp-for="TotalCopies" class="form-label"></label>
+        <input asp-for="TotalCopies" class="form-control" type="number" min="1" />
+        <span asp-validation-for="TotalCopies" class="text-danger"></span>
+    </div>
+</div>
+
 <div class="mb-3">
-    <label asp-for="ISBN" class="form-label"></label>
-    <input asp-for="ISBN" class="form-control" />
-    <span asp-validation-for="ISBN" class="text-danger"></span>
+    <label asp-for="Description" class="form-label"></label>
+    <textarea asp-for="Description" class="form-control" rows="3"></textarea>
+    <span asp-validation-for="Description" class="text-danger"></span>
 </div>
 
 <div class="mb-3">
@@ -18,18 +36,19 @@
     <span asp-validation-for="CoverImage" class="text-danger"></span>
 </div>
 
-<div class="mb-3">
-    <label asp-for="AuthorId" class="form-label"></label>
-    <select asp-for="AuthorId" class="form-control" asp-items="@(new SelectList(Model.Authors, "Id", "Name"))">
-        <option value="">-- Select Author --</option>
-    </select>
-    <span asp-validation-for="AuthorId" class="text-danger"></span>
-</div>
-
-<div class="mb-3">
-    <label asp-for="CategoryId" class="form-label"></label>
-    <select asp-for="CategoryId" class="form-control" asp-items="@(new SelectList(Model.Categories, "Id", "Name"))">
-        <option value="">-- Select Category --</option>
-    </select>
-    <span asp-validation-for="CategoryId" class="text-danger"></span>
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label asp-for="AuthorId" class="form-label"></label>
+        <select asp-for="AuthorId" class="form-control" asp-items="@(new SelectList(Model.Authors, "Id", "Name"))">
+            <option value="">-- Select Author --</option>
+        </select>
+        <span asp-validation-for="AuthorId" class="text-danger"></span>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label asp-for="CategoryId" class="form-label"></label>
+        <select asp-for="CategoryId" class="form-control" asp-items="@(new SelectList(Model.Categories, "Id", "Name"))">
+            <option value="">-- Select Category --</option>
+        </select>
+        <span asp-validation-for="CategoryId" class="text-danger"></span>
+    </div>
 </div>

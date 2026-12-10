@@ -19,41 +19,55 @@ namespace LibraryManagementSystem.Models
         {
             base.OnModelCreating(modelBuilder);
 
-            modelBuilder.Entity<Book>()
-                .HasOne(b => b.Author)
-                .WithMany(a => a.Books)
-                .HasForeignKey(b => b.AuthorId)
-                .OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<Book>(entity =>
+            {
+                entity.Property(b => b.TotalCopies).HasDefaultValue(1);
+                entity.Property(b => b.AvailableCopies).HasDefaultValue(1);
+                entity.HasIndex(b => b.ISBN);
 
-            modelBuilder.Entity<Book>()
-                .HasOne(b => b.Category)
-                .WithMany(c => c.Books)
-                .HasForeignKey(b => b.CategoryId)
-                .OnDelete(DeleteBehavior.NoAction);
+                entity.HasOne(b => b.Author)
+                    .WithMany(a => a.Books)
+                    .HasForeignKey(b => b.AuthorId)
+                    .OnDelete(DeleteBehavior.NoAction);
 
-            modelBuilder.Entity<BorrowRecord>()
-                .HasOne(br => br.Book)
-                .WithMany(b => b.BorrowRecords)
-                .HasForeignKey(br => br.BookId)
-                .OnDelete(DeleteBehavior.NoAction);
+                entity.HasOne(b => b.Category)
+                    .WithMany(c => c.Books)
+                    .HasForeignKey(b => b.CategoryId)
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
 
-            modelBuilder.Entity<BorrowRecord>()
-                .HasOne(br => br.Member)
-                .WithMany(m => m.BorrowRecords)
-                .HasForeignKey(br => br.MemberId)
-                .OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<BorrowRecord>(entity =>
+            {
+                entity.HasIndex(br => br.Status);
+                entity.HasIndex(br => br.DueDate);
 
-            modelBuilder.Entity<Fine>()
-                .HasOne(f => f.BorrowRecord)
-                .WithMany(br => br.Fines)
-                .HasForeignKey(f => f.BorrowRecordId)
-                .OnDelete(DeleteBehavior.NoAction);
+                entity.HasOne(br => br.Book)
+                    .WithMany(b => b.BorrowRecords)
+                    .HasForeignKey(br => br.BookId)
+                    .OnDelete(DeleteBehavior.NoAction);
 
-            modelBuilder.Entity<Fine>()
-                .HasOne(f => f.Member)
-                .WithMany()
-                .HasForeignKey(f => f.MemberId)
-                .OnDelete(DeleteBehavior.NoAction);
+                entity.HasOne(br => br.Member)
+                    .WithMany(m => m.BorrowRecords)
+                    .HasForeignKey(br => br.MemberId)
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            modelBuilder.Entity<Fine>(entity =>
+            {
+                entity.Property(f => f.Amount).HasColumnType("decimal(18,2)");
+                entity.Property(f => f.CreatedDate).HasDefaultValueSql("GETUTCDATE()");
+                entity.HasIndex(f => f.IsPaid);
+
+                entity.HasOne(f => f.BorrowRecord)
+                    .WithMany(br => br.Fines)
+                    .HasForeignKey(f => f.BorrowRecordId)
+                    .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(f => f.Member)
+                    .WithMany()
+                    .HasForeignKey(f => f.MemberId)
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
 
             modelBuilder.Entity<Category>().HasData(
                 new Category { Id = 1, Name = "Science", Description = "Science books and textbooks" },
@@ -61,11 +75,6 @@ namespace LibraryManagementSystem.Models
                 new Category { Id = 3, Name = "History", Description = "History books and biographies" },
                 new Category { Id = 4, Name = "Technology", Description = "IT and programming books" }
             );
-
-            modelBuilder.Entity<Fine>(entity =>
-            {
-                entity.Property(f => f.Amount).HasColumnType("decimal(18,2)");
-            });
 
             modelBuilder.Entity<Author>().HasData(
                 new Author { Id = 1, Name = "Stephen Hawking", Bio = "Theoretical physicist and cosmologist" },

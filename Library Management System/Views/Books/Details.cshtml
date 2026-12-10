@@ -1,23 +1,85 @@
 @model Book
 @{ ViewData["Title"] = "Book Details"; }
 
-<h1>Book Details</h1>
+<h1 class="mb-4">Book Details</h1>
 
-<table class="table table-bordered">
-    <tr><th>Cover</th><td>
-        @if (!string.IsNullOrEmpty(Model.CoverImage))
-        {
-            <img src="~/images/books/@Model.CoverImage" alt="@Model.Title" style="width:120px;height:160px;object-fit:cover;" />
-        }
-        else
-        {
-            <span class="text-muted">No image</span>
-        }
-    </td></tr>
-    <tr><th>Title</th><td>@Model.Title</td></tr>
-    <tr><th>Author</th><td>@Model.Author?.Name</td></tr>
-    <tr><th>Category</th><td>@Model.Category?.Name</td></tr>
-    <tr><th>ISBN</th><td>@Model.ISBN</td></tr>
-</table>
+<div class="card shadow-sm">
+    <div class="card-body">
+        <div class="row g-4">
+            <div class="col-md-4 text-center">
+                @if (!string.IsNullOrEmpty(Model.CoverImage))
+                {
+                    <img src="~/images/books/@Model.CoverImage" alt="@Model.Title" class="img-fluid rounded shadow-sm" style="max-height:360px;object-fit:cover;" />
+                }
+                else
+                {
+                    <div class="bg-light rounded d-flex align-items-center justify-content-center" style="height:300px;">
+                        <span class="text-muted">No Cover Image</span>
+                    </div>
+                }
+            </div>
+            <div class="col-md-8">
+                <h2 class="mb-2">@Model.Title</h2>
+                <p class="text-muted mb-3">by <strong>@(Model.Author?.Name ?? "Unknown Author")</strong></p>
 
-<a asp-controller="Books" asp-action="Index" class="btn btn-secondary">Back to List</a>
+                <div class="mb-3 d-flex flex-wrap gap-2">
+                    <span class="badge bg-info text-dark">@(Model.Category?.Name ?? "Uncategorized")</span>
+                    @if (Model.AvailableCopies > 0)
+                    {
+                        <span class="badge bg-success">@Model.AvailableCopies of @Model.TotalCopies copies available</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-danger">Out of stock (0 of @Model.TotalCopies available)</span>
+                    }
+                    @if (Model.PublishedYear.HasValue)
+                    {
+                        <span class="badge bg-secondary">Published @Model.PublishedYear</span>
+                    }
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Model.ISBN))
+                {
+                    <p class="mb-2"><strong>ISBN:</strong> @Model.ISBN</p>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Model.Description))
+                {
+                    <div class="mb-4">
+                        <strong>Description:</strong>
+                        <p class="text-muted mt-1">@Model.Description</p>
+                    </div>
+                }
+
+                <div class="d-flex flex-wrap gap-2 mt-4">
+                    @if (User.Identity?.IsAuthenticated == true && User.IsInRole("Member"))
+                    {
+                        if (Model.AvailableCopies > 0)
+                        {
+                            <form method="post" asp-controller="Borrow" asp-action="QuickRequest" asp-route-bookId="@Model.Id" style="display:inline;">
+                                <button type="submit" class="btn btn-success">Request This Book</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-secondary" disabled>Currently Unavailable</button>
+                        }
+                    }
+                    else if (User.Identity?.IsAuthenticated != true)
+                    {
+                        <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Details", "Books", new { id = Model.Id })" class="btn btn-success">
+                            Login to Request
+                        </a>
+                    }
+
+                    @if (User.IsInRole("Admin"))
+                    {
+                        <a asp-controller="Books" asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-warning">Edit Book</a>
+                    }
+
+                    <a asp-controller="Books" asp-action="Index" class="btn btn-secondary">Back to Catalog</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

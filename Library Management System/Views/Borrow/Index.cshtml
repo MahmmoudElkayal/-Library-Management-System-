@@ -1,78 +1,137 @@
-@model IEnumerable<BorrowRecord>
+@model BorrowFilterViewModel
 @{ ViewData["Title"] = "Borrow Records"; }
 
 <h1>Borrow Records</h1>
 
-<div class="mb-3">
-    <a asp-controller="Borrow" asp-action="Create" class="btn btn-success me-2">+ Direct Borrow</a>
-    <a asp-controller="Borrow" asp-action="PendingRequests" class="btn btn-warning">Pending Requests</a>
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <a asp-controller="Borrow" asp-action="Create" class="btn btn-success me-2">+ Direct Borrow</a>
+        <a asp-controller="Borrow" asp-action="PendingRequests" class="btn btn-warning">Pending Requests</a>
+    </div>
+    <small class="text-muted">Books are due within @Model.LoanPeriodDays days from pickup. Overdue returns generate a fine of @Model.DailyFineRate.ToString("C")/day.</small>
 </div>
 
-<div class="mb-3">
-    <small class="text-muted">Books are due within 14 days from pickup date. Overdue returns automatically generate a fine of $1/day.</small>
-</div>
+<form method="get" asp-controller="Borrow" asp-action="Index" class="filter-bar mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small text-muted mb-1">Search</label>
+            <input type="text" name="search" value="@Model.Search" class="form-control" placeholder="Book title or member username..." />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Status</label>
+            <select name="status" class="form-select">
+                <option value="">All Statuses</option>
+                @foreach (BorrowStatus status in Enum.GetValues(typeof(BorrowStatus)))
+                {
+                    <option value="@status" selected="@(Model.Status == status)">@status</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" name="overdueOnly" value="true" id="overdueOnlyCheck" checked="@Model.OverdueOnly" />
+                <label class="form-check-label small" for="overdueOnlyCheck">Overdue only</label>
+            </div>
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Filter</button>
+            <a asp-controller="Borrow" asp-action="Index" class="btn btn-outline-secondary btn-sm">Clear</a>
+        </div>
+    </div>
+</form>
 
-<table class="table table-bordered table-hover">
-    <thead class="table-dark">
-        <tr>
-            <th>Id</th>
-            <th>Book</th>
-            <th>Member</th>
-            <th>Requested</th>
-            <th>Borrow Date</th>
-            <th>Return Date</th>
-            <th>Status</th>
-            <th></th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var record in Model)
-        {
+@if (!Model.Records.Items.Any())
+{
+    <div class="alert alert-info">No borrow records found.</div>
+}
+else
+{
+    <table class="table table-bordered table-hover bg-white align-middle">
+        <thead class="table-dark">
             <tr>
-                <td>@record.Id</td>
-                <td>@record.Book?.Title</td>
-                <td>@record.Member?.UserName</td>
-                <td>@record.RequestedDate.ToShortDateString()</td>
-                <td>@(record.BorrowDate?.ToShortDateString() ?? "-")</td>
-                <td>@(record.ReturnDate?.ToShortDateString() ?? "-")</td>
-                <td>
-                    @switch (record.Status)
-                    {
-                        case BorrowStatus.Pending:
-                            <span class="badge bg-warning text-dark">Pending</span>
-                            break;
-                        case BorrowStatus.Borrowed:
-                            <span class="badge bg-primary">Borrowed</span>
-                            break;
-                        case BorrowStatus.Returned:
-                            <span class="badge bg-success">Returned</span>
-                            break;
-                        case BorrowStatus.Overdue:
-                            <span class="badge bg-danger">Overdue</span>
-                            break;
-                        case BorrowStatus.Rejected:
-                            <span class="badge bg-secondary">Rejected</span>
-                            break;
-                        default:
-                            <span class="badge bg-dark">@record.Status</span>
-                            break;
-                    }
-                </td>
-                <td>
-                    @if (record.Status == BorrowStatus.Borrowed)
-                    {
-                        <form method="post" asp-controller="Borrow" asp-action="ReturnBook" asp-route-id="@record.Id" style="display:inline;">
-                            <button type="submit" class="btn btn-primary btn-sm">Return</button>
-                        </form>
-                    }
-                    else if (record.Status == BorrowStatus.Overdue)
-                    {
-                        <form method="post" asp-controller="Borrow" asp-action="ReturnBook" asp-route-id="@record.Id" style="display:inline;">
-                            <button type="submit" class="btn btn-danger btn-sm">Return (Overdue)</button>
-                        </form>
-                    }
-                </td>
+                <th>Id</th>
+                <th>Book</th>
+                <th>Member</th>
+                <th>Requested</th>
+                <th>Borrow Date</th>
+                <th>Due Date</th>
+                <th>Return Date</th>
+                <th>Status</th>
+                <th></th>
             </tr>
+        </thead>
+        <tbody>
+            @foreach (var record in Model.Records.Items)
+            {
+                var dueDate = record.DueDate ?? record.BorrowDate?.AddDays(Model.LoanPeriodDays);
+                bool isCurrentlyOverdue = record.Status == BorrowStatus.Borrowed
+                    && dueDate.HasValue
+                    && DateTime.UtcNow > dueDate.Value.EnsureUtc();
+
+                <tr>
+                    <td>@record.Id</td>
+                    <td>@record.Book?.Title</td>
+                    <td>@record.Member?.UserName</td>
+                    <td>@record.RequestedDate.ToLocalDateString()</td>
+                    <td>@record.BorrowDate.ToLocalDateString()</td>
+                    <td class="@(isCurrentlyOverdue ? "text-danger fw-semibold" : "")">@dueDate.ToLocalDateString()</td>
+                    <td>@record.ReturnDate.ToLocalDateString()</td>
+                    <td>
+                        @switch (record.Status)
+                        {
+                            case BorrowStatus.Pending:
+                                <span class="badge bg-warning text-dark">Pending</span>
+                                break;
+                            case BorrowStatus.Borrowed:
+                                <span class="badge bg-primary">Borrowed</span>
+                                if (isCurrentlyOverdue)
+                                {
+                                    <span class="badge bg-danger">Overdue</span>
+                                }
+                                break;
+                            case BorrowStatus.Returned:
+                                <span class="badge bg-success">Returned</span>
+                                break;
+                            case BorrowStatus.Overdue:
+                                <span class="badge bg-danger">Returned Late</span>
+                                break;
+                            case BorrowStatus.Rejected:
+                                <span class="badge bg-secondary">Rejected</span>
+                                break;
+                            default:
+                                <span class="badge bg-dark">@record.Status</span>
+                                break;
+                        }
+                    </td>
+                    <td>
+                        @if (record.Status == BorrowStatus.Borrowed)
+                        {
+                            <form method="post" asp-controller="Borrow" asp-action="ReturnBook" asp-route-id="@record.Id" style="display:inline;">
+                                <button type="submit" class="btn @(isCurrentlyOverdue ? "btn-danger" : "btn-primary") btn-sm">
+                                    @(isCurrentlyOverdue ? "Return (Overdue)" : "Return")
+                                </button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <partial name="_Pagination" model="@(new PaginationViewModel
+    {
+        Page = Model.Records.Page,
+        TotalPages = Model.Records.TotalPages,
+        HasPrevious = Model.Records.HasPrevious,
+        HasNext = Model.Records.HasNext,
+        TotalCount = Model.Records.TotalCount,
+        Controller = "Borrow",
+        Action = "Index",
+        RouteValues = new Dictionary<string, string?>
+        {
+            ["search"] = Model.Search,
+            ["status"] = Model.Status?.ToString(),
+            ["overdueOnly"] = Model.OverdueOnly ? "true" : null
         }
-    </tbody>
-</table>
+    })" />
+}

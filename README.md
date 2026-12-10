@@ -1,65 +1,62 @@
 # Library Management System
 
-A full-featured web application for managing a library's books, authors, categories, borrowing workflow, and member accounts. Built with **ASP.NET Core MVC** on **.NET 10.0**.
+A full-featured web application for managing a library's books, inventory, authors, categories, borrowing workflow, fines, and member accounts. Built with **ASP.NET Core MVC** on **.NET 10.0** following **SOLID principles** and clean architectural patterns.
 
 ## Features
 
 ### Authentication & Authorization
 - Role-based access control with **Admin** and **Member** roles
-- Login by username or email
-- User registration with profile image upload
-- Secure password policy (min 8 chars, requires uppercase, lowercase, digit, and special character)
-- Session management with 30-minute idle timeout
+- Login by username or email with account lockout protection (5 failed attempts → 15 min lockout)
+- Unique email enforcement and strong password policy (min 8 chars, uppercase, lowercase, digit, special character)
+- User registration with magic-byte validated profile image upload
+- Dedicated `AccessDenied` view and hardened authentication (`__LibraryAuth`) and antiforgery cookies (`HttpOnly`, `SameSite=Lax`, `SecurePolicy.Always` in non-development)
+- IP-based rate limiting on `Login` and `Register` (`AuthPolicy`: 10 requests/min/IP returning HTTP `429` with `Retry-After`)
+- Transactional role assignment on registration (rolls back user and uploaded avatar on failure) and atomic profile updates (`UserManager.UpdateAsync` with security stamp refresh)
 
-### Admin Dashboard
-- **Books** — Full CRUD with cover image upload (type-validated, max 2MB)
-- **Authors** — Full CRUD with bio management
-- **Categories** — Full CRUD with descriptions
-- **Borrow Records** — View all borrows, approve/reject member requests, direct borrow assignment, process returns
-- **Fines** — Create manual fines, mark fines as paid, auto-generated fines for overdue returns ($1/day after 14 days)
+### Admin Dashboard & Directory
+- **Live Dashboard** — Real-time KPIs (total books/copies, available titles, registered members, active borrows, pending requests, overdue loans, unpaid fines `$`) plus recent pending requests and overdue loans
+- **Books** — Full CRUD with cover image upload (extension + size + magic-byte validated), `Description`, `PublishedYear`, `TotalCopies` / `AvailableCopies`, search, category/author filters, and pagination
+- **Authors & Categories** — Full CRUD with safe delete guards preventing removal when linked books exist
+- **Borrow Records** — Search/filter/paginate borrows, approve/reject requests (decrements availability and sets `DueDate`), direct borrow assignment with member existence validation, and atomic return processing (restores availability, auto-creates overdue fines, and surfaces a dedicated `TempData["Warning"]` banner on late returns)
+- **Fines** — Search/filter/paginate fines, create manual fines with reason and member-borrow validation, mark fines as paid with `PaidDate`
+- **Members Directory** — Browse/search registered members, view active borrow counts, unpaid fine balances, and full member history
 
 ### Member Portal
-- Browse the book catalog
-- Request books to borrow
-- View personal borrow history and status
+- Search and filter the book catalog by title, author, ISBN, or category with real-time availability badges
+- One-click **Request This Book** from book details (enforces stock availability, active borrow limits, and unpaid-fine checks)
+- View **My Borrows** with due dates, overdue indicators, and **Cancel Request** for pending requests
+- View **My Fines** with unpaid balance and payment history
 - Edit profile (username, email, address, profile image)
 
 ### Borrow Workflow
-1. Member requests a book → status: `Pending`
-2. Admin reviews and approves → status: `Borrowed` (or rejects)
-3. Member returns the book → status: `Returned`
-4. If returned late (>14 days), a fine is auto-generated → status: `Overdue`
+1. Member requests an available book → status: `Pending`
+2. Admin reviews and approves → `AvailableCopies` decremented, `DueDate` calculated, status: `Borrowed` (or `Rejected`)
+3. Member returns the book → `AvailableCopies` restored; if returned on time → status: `Returned`
+4. If returned after `DueDate` → status: `Overdue` (`Returned Late`) and an unpaid `Fine` (`$1.00/day` configurable) is created atomically in the same transaction
 
-## Tech Stack
+### Security & Reliability
+- **HTTP Security Headers & Strict CSP**: `SecurityHeadersMiddleware` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and `Content-Security-Policy` (`script-src 'self'`, no inline scripts; confirmations handled via `data-confirm` in `wwwroot/js/site.js`), with Kestrel's `Server` header disabled
+- **Path-Traversal Protected File Storage**: `LocalFileStorageService` validates single-segment paths and enforces canonical `Path.GetFullPath` containment under `wwwroot/images` alongside extension, size (2 MB), and magic-byte signature validation
+- **UTC Time Standard**: All database timestamps are stored in UTC (`DateTime.UtcNow` / SQL `GETUTCDATE()`) and converted to local display time via `DateTimeExtensions`
+- **Patched Dependencies**: EF Core and ASP.NET Core Identity packages pinned to `10.0.16` with 0 known NuGet vulnerabilities
 
-| Layer | Technology |
-|-------|-----------|
-| **Framework** | ASP.NET Core MVC (.NET 10.0) |
-| **Language** | C# with nullable reference types |
-| **ORM** | Entity Framework Core 10.0.5 |
-| **Database** | Microsoft SQL Server |
-| **Authentication** | ASP.NET Core Identity |
-| **Frontend** | Bootstrap 5.3.0, jQuery, jQuery Validation |
-| **Architecture** | Repository Pattern with Dependency Injection |
+## Architecture & Design Patterns
+
+- **SOLID Principles**: Thin controllers, dedicated service interfaces (`IBorrowService`, `IDashboardService`, `IFileStorageService`), LSP-compliant ViewModel inheritance, segregated repository interfaces (`IRepository<T>` + specialized interfaces), and constructor Dependency Inversion
+- **Repository & Unit of Work Patterns**: Async EF Core repositories (`AsNoTracking()` on read queries) coordinated via `IUnitOfWork` for atomic multi-table saves
+- **Service Layer & Result Pattern**: `BorrowService` and `DashboardService` encapsulate domain rules and return `ServiceResult`
+- **Options Pattern**: Configurable `LibrarySettings` (`LoanPeriodDays`, `DailyFineRate`, `MaxActiveBorrowsPerMember`, `BlockBorrowIfUnpaidFines`) in `appsettings.json`
 
 ## Prerequisites
 
 - [.NET 10.0 SDK](https://dotnet.microsoft.com/download)
 - [SQL Server](https://www.microsoft.com/sql-server) (Express or Developer edition)
-- [Visual Studio 2022](https://visualstudio.microsoft.com/) or [VS Code](https://code.visualstudio.com/) with C# Dev Kit
 
 ## Getting Started
 
-### 1. Clone the Repository
+### 1. Configure the Database
 
-```bash
-git clone https://github.com/MahmmoudElkayal/-Library-Management-System-.git
-cd "Library Management System"
-```
-
-### 2. Configure the Database
-
-Edit `Library Management System/appsettings.json` and update the connection string to match your SQL Server instance:
+Update `Library Management System/appsettings.json` if needed:
 
 ```json
 {
@@ -69,173 +66,54 @@ Edit `Library Management System/appsettings.json` and update the connection stri
 }
 ```
 
-| Parameter | Description |
-|-----------|-------------|
-| `Data Source` | Your SQL Server instance name (use `.` for local default, `(localdb)\MSSQLLocalDB` for LocalDB) |
-| `Initial Catalog` | Database name |
-| `Integrated Security` | Use Windows authentication |
+### 2. Configure the Admin Password (Secrets)
 
-### 3. Set the Admin Password
-
-The admin account password is configured via the `AdminPassword` setting. For development, set it in `appsettings.Development.json`:
-
-```json
-{
-  "AdminPassword": "YourStrongPassword123!"
-}
-```
-
-For production, use an environment variable:
+Never commit passwords to `appsettings.Development.json`. Configure `AdminPassword` with .NET User Secrets (for development) or an environment variable (for production):
 
 ```bash
-setx AdminPassword "YourStrongPassword123!"
+cd "Library Management System"
+dotnet user-secrets set "AdminPassword" "YourStrongPassword123!"
 ```
 
-### 4. Apply Database Migrations
+### 3. Apply Database Migrations
+
+All EF Core migrations (including `AddInventoryDueDateAndFineDetails` and `UseUtcDefaultForFineCreatedDate`) are already included in `Migrations/`:
 
 ```bash
 cd "Library Management System"
 dotnet ef database update
 ```
 
-This creates the database, tables, and seeds initial data (4 categories and 4 authors).
+### 4. Build & Run
 
-### 5. Run the Application
-
-**Visual Studio:**
-1. Open `Library Management System.slnx`
-2. Select the `http` launch profile
-3. Press **F5** or click **Start**
-
-**Command Line:**
 ```bash
 cd "Library Management System"
+dotnet build
 dotnet run
 ```
 
-The application will be available at `http://localhost:5226`.
-
-## Default Admin Account
-
-| Field | Value |
-|-------|-------|
-| **Username** | `admin` |
-| **Email** | `admin@library.local` |
-| **Password** | Value of `AdminPassword` setting |
-| **Role** | Admin |
-
-The admin account is created automatically on first run if it doesn't exist.
+The application runs at `http://localhost:5226` (or via Visual Studio `http` profile).
 
 ## Project Structure
 
 ```
 Library Management System/
-├── Attributes/              # Custom validation attributes
-│   └── AllowedFileExtensionsAttribute.cs
-├── Controllers/             # MVC controllers
-│   ├── AccountController.cs    # Login, Register, Logout
-│   ├── AuthorsController.cs    # Author CRUD (Admin)
-│   ├── BooksController.cs      # Book CRUD with file upload (Admin)
-│   ├── BorrowController.cs     # Borrow workflow (Admin + Member)
-│   ├── CategoriesController.cs # Category CRUD (Admin)
-│   ├── FinesController.cs      # Fine management (Admin)
-│   ├── HomeController.cs       # Home page + Admin Dashboard
-│   └── MemberController.cs     # Member profile editing
-├── Interfaces/              # Repository interfaces
-│   ├── IRepository.cs
-│   ├── IBookRepository.cs
-│   ├── IAuthorRepository.cs
-│   ├── ICategoryRepository.cs
-│   ├── IBorrowRepository.cs
-│   └── IFineRepository.cs
+├── Attributes/              # AllowedFileExtensionsAttribute (extension, size & magic-byte validation)
+├── Controllers/             # Thin MVC controllers (Account, Authors, Books, Borrow, Categories, Fines, Home, Member, Members)
+├── Data/                    # DbSeeder (role & admin seeding)
+├── Helpers/                 # DateTimeExtensions for UTC storage and local display conversion
+├── Interfaces/              # IRepository<T>, entity repositories, IUnitOfWork, IBorrowService, IDashboardService, IFileStorageService
+├── Middleware/              # SecurityHeadersMiddleware (CSP, X-Frame-Options, nosniff, Referrer & Permissions policies)
 ├── Migrations/              # EF Core migrations
-├── Models/                  # Entity models
-│   ├── LibraryDbContext.cs     # DbContext + seed data
-│   ├── Book.cs
-│   ├── Author.cs
-│   ├── Category.cs
-│   ├── BorrowRecord.cs
-│   ├── BorrowStatus.cs         # Enum for borrow states
-│   ├── Fine.cs
-│   ├── LibraryMember.cs        # IdentityUser extension
-│   └── ErrorViewModel.cs
-├── Properties/
-│   └── launchSettings.json
-├── Repositories/            # Repository implementations
-│   ├── BookRepository.cs
-│   ├── AuthorRepository.cs
-│   ├── CategoryRepository.cs
-│   ├── BorrowRepository.cs
-│   └── FineRepository.cs
-├── ViewModels/              # View-specific models
-├── Views/                   # Razor views
-│   ├── Shared/
-│   │   ├── _AdminLayout.cshtml
-│   │   ├── _MemberLayout.cshtml
-│   │   └── _LoginPartial.cshtml
-│   └── ...
-├── wwwroot/                 # Static files (CSS, JS, images)
+├── Models/                  # LibraryDbContext, Book, Author, Category, BorrowRecord, BorrowStatus, Fine, LibraryMember
+├── Options/                 # LibrarySettings (Options pattern)
+├── Repositories/            # Generic Repository<T>, specialized repositories, UnitOfWork
+├── Services/                # BorrowService, DashboardService, LocalFileStorageService, ServiceResult
+├── ViewModels/              # Inherited Edit ViewModels, PagedResult<T>, Filter & Dashboard ViewModels
+├── Views/                   # Razor views with local Bootstrap 5 & _Pagination partial
+├── wwwroot/                 # Static assets (js/site.js, css/site.css, local Bootstrap 5)
 ├── appsettings.json
 ├── appsettings.Development.json
-├── Program.cs               # Application entry point
+├── Program.cs
 └── LibraryManagementSystem.csproj
 ```
-
-## Database Schema
-
-### Core Tables
-
-| Table | Description |
-|-------|-------------|
-| **Books** | Title, ISBN, CoverImage, AuthorId (FK), CategoryId (FK) |
-| **Authors** | Name, Bio |
-| **Categories** | Name, Description |
-| **BorrowRecords** | BorrowDate, ReturnDate, RequestedDate, Status (enum), MemberId (FK), BookId (FK) |
-| **Fines** | Amount (decimal 18,2), IsPaid, BorrowRecordId (FK), MemberId (FK) |
-| **AspNetUsers** | Identity users extended with Address and ProfileImage (LibraryMember) |
-| **AspNetRoles** | Identity roles (Admin, Member) |
-
-### Borrow Status Enum
-
-```csharp
-public enum BorrowStatus
-{
-    Pending,    // Request submitted, awaiting admin approval
-    Borrowed,   // Approved and checked out
-    Returned,   // Successfully returned on time
-    Overdue,    // Returned late, fine generated
-    Rejected    // Request denied by admin
-}
-```
-
-## Security
-
-- **Password Policy**: Minimum 8 characters, requires uppercase, lowercase, digit, and special character
-- **File Upload Validation**: Only `.jpg`, `.jpeg`, `.png`, `.gif` files under 2MB are accepted
-- **Anti-Forgery Tokens**: All POST actions protected against CSRF
-- **Role-Based Authorization**: Admin-only actions protected with `[Authorize(Roles = "Admin")]`
-- **Admin Password**: Never hardcoded; configured via environment variable or app setting
-- **Nullable Reference Types**: Enabled project-wide to prevent null reference exceptions
-
-## Development
-
-### Adding a New Migration
-
-```bash
-dotnet ef migrations add MigrationName
-dotnet ef database update
-```
-
-### Running Tests
-
-*(No test project currently exists. Consider adding xUnit tests for repositories and controllers.)*
-
-## License
-
-This project is for educational purposes.
-
-## Acknowledgments
-
-- Built with [ASP.NET Core](https://dotnet.microsoft.com/apps/aspnet)
-- UI framework: [Bootstrap 5](https://getbootstrap.com/)
-- ORM: [Entity Framework Core](https://docs.microsoft.com/ef/core/)

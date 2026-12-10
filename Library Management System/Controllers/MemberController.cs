@@ -1,7 +1,7 @@
+using LibraryManagementSystem.Interfaces;
 using LibraryManagementSystem.Models;
 using LibraryManagementSystem.ViewModels;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,13 +12,19 @@ namespace LibraryManagementSystem.Controllers
     {
         private readonly UserManager<LibraryMember> userManager;
         private readonly SignInManager<LibraryMember> signInManager;
-        private readonly IWebHostEnvironment env;
+        private readonly IFileStorageService fileStorage;
+        private readonly ILogger<MemberController> logger;
 
-        public MemberController(UserManager<LibraryMember> userManager, SignInManager<LibraryMember> signInManager, IWebHostEnvironment env)
+        public MemberController(
+            UserManager<LibraryMember> userManager,
+            SignInManager<LibraryMember> signInManager,
+            IFileStorageService fileStorage,
+            ILogger<MemberController> logger)
         {
             this.userManager = userManager;
             this.signInManager = signInManager;
-            this.env = env;
+            this.fileStorage = fileStorage;
+            this.logger = logger;
         }
 
         [HttpGet]
@@ -27,7 +33,7 @@ namespace LibraryManagementSystem.Controllers
             var user = await userManager.GetUserAsync(User);
             if (user == null) return RedirectToAction("Login", "Account");
 
-            EditProfileViewModel vm = new EditProfileViewModel
+            var vm = new EditProfileViewModel
             {
                 UserName = user.UserName ?? "",
                 Email = user.Email,
@@ -44,61 +50,75 @@ namespace LibraryManagementSystem.Controllers
             var user = await userManager.GetUserAsync(User);
             if (user == null) return RedirectToAction("Login", "Account");
 
+            var oldImage = user.ProfileImage;
+
             if (ModelState.IsValid)
             {
-                if (!string.Equals(user.UserName, vm.UserName, StringComparison.OrdinalIgnoreCase))
+                var trimmedUserName = vm.UserName.Trim();
+                var trimmedEmail = string.IsNullOrWhiteSpace(vm.Email) ? null : vm.Email.Trim();
+
+                bool usernameChanged = !string.Equals(user.UserName, trimmedUserName, StringComparison.OrdinalIgnoreCase);
+                bool emailChanged = trimmedEmail != null && !string.Equals(user.Email, trimmedEmail, StringComparison.OrdinalIgnoreCase);
+
+                if (usernameChanged)
                 {
-                    var setUserName = await userManager.SetUserNameAsync(user, vm.UserName);
-                    if (!setUserName.Succeeded)
-                    {
-                        foreach (var e in setUserName.Errors) ModelState.AddModelError("", e.Description);
-                        vm.CurrentProfileImage = user.ProfileImage;
-                        return View("Profile", vm);
-                    }
+                    user.UserName = trimmedUserName;
                 }
 
-                if (!string.IsNullOrWhiteSpace(vm.Email) && !string.Equals(user.Email, vm.Email, StringComparison.OrdinalIgnoreCase))
+                if (emailChanged)
                 {
-                    var setEmail = await userManager.SetEmailAsync(user, vm.Email);
-                    if (!setEmail.Succeeded)
-                    {
-                        foreach (var e in setEmail.Errors) ModelState.AddModelError("", e.Description);
-                        vm.CurrentProfileImage = user.ProfileImage;
-                        return View("Profile", vm);
-                    }
+                    user.Email = trimmedEmail;
+                    user.EmailConfirmed = false;
                 }
 
                 user.Address = vm.Address;
+                string? newImage = null;
 
-                if (vm.ProfileImage != null && vm.ProfileImage.Length > 0)
+                try
                 {
-                    if (!string.IsNullOrEmpty(user.ProfileImage))
+                    if (vm.ProfileImage != null && vm.ProfileImage.Length > 0)
                     {
-                        var oldPath = Path.Combine(env.WebRootPath, "images", "members", user.ProfileImage);
-                        if (System.IO.File.Exists(oldPath))
-                        {
-                            System.IO.File.Delete(oldPath);
-                        }
+                        newImage = await fileStorage.SaveImageAsync(vm.ProfileImage, "members");
+                        user.ProfileImage = newImage;
                     }
 
-                    var membersDir = Path.Combine(env.WebRootPath, "images", "members");
-                    Directory.CreateDirectory(membersDir);
-                    var ext = Path.GetExtension(vm.ProfileImage.FileName);
-                    var fileName = $"{Guid.NewGuid():N}{ext}";
-                    using (var stream = System.IO.File.Create(Path.Combine(membersDir, fileName)))
+                    var updateResult = await userManager.UpdateAsync(user);
+                    if (!updateResult.Succeeded)
                     {
-                        await vm.ProfileImage.CopyToAsync(stream);
+                        fileStorage.DeleteImage(newImage, "members");
+                        foreach (var e in updateResult.Errors) ModelState.AddModelError("", e.Description);
+                        vm.CurrentProfileImage = oldImage;
+                        return View("Profile", vm);
                     }
-                    user.ProfileImage = fileName;
+
+                    if (usernameChanged || emailChanged)
+                    {
+                        await userManager.UpdateSecurityStampAsync(user);
+                    }
+
+                    if (newImage != null && !string.IsNullOrEmpty(oldImage))
+                    {
+                        fileStorage.DeleteImage(oldImage, "members");
+                    }
+
+                    await signInManager.RefreshSignInAsync(user);
+                    TempData["Success"] = "Profile updated successfully.";
+                    return RedirectToAction(nameof(Profile));
                 }
-
-                await userManager.UpdateAsync(user);
-                await signInManager.RefreshSignInAsync(user);
-                TempData["Success"] = "Profile updated successfully";
-                return RedirectToAction(nameof(Profile));
+                catch (InvalidOperationException ex)
+                {
+                    fileStorage.DeleteImage(newImage, "members");
+                    ModelState.AddModelError("", ex.Message);
+                }
+                catch (Exception ex)
+                {
+                    fileStorage.DeleteImage(newImage, "members");
+                    logger.LogError(ex, "Failed to update profile for user {UserId}.", user.Id);
+                    ModelState.AddModelError("", "An error occurred while updating your profile. Please try again.");
+                }
             }
 
-            vm.CurrentProfileImage = user.ProfileImage;
+            vm.CurrentProfileImage = oldImage;
             return View("Profile", vm);
         }
     }
