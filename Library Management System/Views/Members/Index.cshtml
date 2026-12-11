@@ -1,5 +1,9 @@
+@using System.Security.Claims
 @model MemberListViewModel
-@{ ViewData["Title"] = "Members"; }
+@{
+    ViewData["Title"] = "Members";
+    var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+}
 
 <h1>Members Directory</h1>
 
@@ -37,6 +41,7 @@ else
         <tbody>
             @foreach (var member in Model.Members.Items)
             {
+                var isSelf = string.Equals(member.Id, currentUserId, StringComparison.Ordinal);
                 <tr>
                     <td>
                         <div class="d-flex align-items-center gap-2">
@@ -45,6 +50,10 @@ else
                                 <img src="~/images/members/@member.ProfileImage" alt="@member.UserName" style="width:36px;height:36px;object-fit:cover;border-radius:50%;" />
                             }
                             <span class="fw-semibold">@member.UserName</span>
+                            @if (member.IsLockedOut)
+                            {
+                                <span class="badge bg-danger ms-1">Locked</span>
+                            }
                         </div>
                     </td>
                     <td>@member.Email</td>
@@ -71,7 +80,20 @@ else
                         }
                     </td>
                     <td>
-                        <a asp-controller="Members" asp-action="Details" asp-route-id="@member.Id" class="btn btn-primary btn-sm">Details</a>
+                        <div class="d-flex flex-wrap gap-1">
+                            <a asp-controller="Members" asp-action="Details" asp-route-id="@member.Id" class="btn btn-primary btn-sm">Details</a>
+                            @if (!isSelf)
+                            {
+                                <form method="post" asp-controller="Members" asp-action="ToggleLockout" style="display:inline;" data-confirm="@(member.IsLockedOut ? "Unlock this account?" : "Lock this account?")">
+                                    <input type="hidden" name="id" value="@member.Id" />
+                                    <button type="submit" class="btn btn-sm @(member.IsLockedOut ? "btn-outline-success" : "btn-outline-warning")">@(member.IsLockedOut ? "Unlock" : "Lock")</button>
+                                </form>
+                                <form method="post" asp-controller="Members" asp-action="ToggleAdminRole" style="display:inline;" data-confirm="@(member.IsAdmin ? "Remove administrator privileges from this member?" : "Promote this member to Administrator?")">
+                                    <input type="hidden" name="id" value="@member.Id" />
+                                    <button type="submit" class="btn btn-sm @(member.IsAdmin ? "btn-outline-danger" : "btn-outline-dark")">@(member.IsAdmin ? "Remove Admin" : "Make Admin")</button>
+                                </form>
+                            }
+                        </div>
                     </td>
                 </tr>
             }

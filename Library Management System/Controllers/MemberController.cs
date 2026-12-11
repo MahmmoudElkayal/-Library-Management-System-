@@ -28,6 +28,34 @@ namespace LibraryManagementSystem.Controllers
         }
 
         [HttpGet]
+        public IActionResult ChangePassword() => View("ChangePassword", new ChangePasswordViewModel());
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ChangePassword(ChangePasswordViewModel vm)
+        {
+            if (!ModelState.IsValid) return View("ChangePassword", vm);
+
+            var user = await userManager.GetUserAsync(User);
+            if (user == null) return RedirectToAction("Login", "Account");
+
+            var result = await userManager.ChangePasswordAsync(user, vm.CurrentPassword, vm.NewPassword);
+            if (!result.Succeeded)
+            {
+                foreach (var error in result.Errors)
+                {
+                    ModelState.AddModelError("", error.Description);
+                }
+
+                return View("ChangePassword", vm);
+            }
+
+            await signInManager.RefreshSignInAsync(user);
+            TempData["Success"] = "Password changed successfully.";
+            return RedirectToAction(nameof(Profile));
+        }
+
+        [HttpGet]
         public async Task<IActionResult> Profile()
         {
             var user = await userManager.GetUserAsync(User);

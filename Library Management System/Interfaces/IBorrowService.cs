@@ -12,6 +12,7 @@ namespace LibraryManagementSystem.Interfaces
         Task<ServiceResult> CancelRequestAsync(int borrowRecordId, string memberId);
         Task<ServiceResult> CreateDirectBorrowAsync(int bookId, string memberId);
         Task<ServiceResult> ReturnBookAsync(int borrowRecordId);
+        Task<ServiceResult> RenewBorrowAsync(int borrowRecordId, string memberId);
 
         Task<BorrowFilterViewModel> GetBorrowsPageAsync(
             string? search,

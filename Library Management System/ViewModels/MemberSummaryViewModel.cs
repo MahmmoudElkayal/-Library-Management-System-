@@ -11,6 +11,8 @@ namespace LibraryManagementSystem.ViewModels
         public int TotalBorrowsCount { get; set; }
         public decimal UnpaidFinesTotal { get; set; }
         public bool IsAdmin { get; set; }
+        public bool IsLockedOut { get; set; }
+        public DateTimeOffset? LockoutEnd { get; set; }
     }
 
     public class MemberListViewModel
@@ -27,6 +29,8 @@ namespace LibraryManagementSystem.ViewModels
         public string? Address { get; set; }
         public string? ProfileImage { get; set; }
         public bool IsAdmin { get; set; }
+        public bool IsLockedOut { get; set; }
+        public DateTimeOffset? LockoutEnd { get; set; }
         public List<BorrowListItemViewModel> BorrowHistory { get; set; } = new();
         public List<FineListItemViewModel> Fines { get; set; } = new();
         public decimal TotalUnpaidFines { get; set; }

@@ -1,9 +1,29 @@
+@using System.Security.Claims
 @model MemberDetailsViewModel
-@{ ViewData["Title"] = "Member Details"; }
+@{
+    ViewData["Title"] = "Member Details";
+    var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+    var isSelf = string.Equals(Model.Id, currentUserId, StringComparison.Ordinal);
+}
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h1 class="mb-0">Member Profile</h1>
-    <a asp-controller="Members" asp-action="Index" class="btn btn-secondary">Back to Members</a>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        @if (!isSelf)
+        {
+            <form method="post" asp-controller="Members" asp-action="ToggleLockout" style="display:inline;" data-confirm="@(Model.IsLockedOut ? "Unlock this account?" : "Lock this account?")">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <input type="hidden" name="fromDetails" value="true" />
+                <button type="submit" class="btn btn-sm @(Model.IsLockedOut ? "btn-outline-success" : "btn-outline-warning")">@(Model.IsLockedOut ? "Unlock Account" : "Lock Account")</button>
+            </form>
+            <form method="post" asp-controller="Members" asp-action="ToggleAdminRole" style="display:inline;" data-confirm="@(Model.IsAdmin ? "Remove administrator privileges from this member?" : "Promote this member to Administrator?")">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <input type="hidden" name="fromDetails" value="true" />
+                <button type="submit" class="btn btn-sm @(Model.IsAdmin ? "btn-outline-danger" : "btn-outline-dark")">@(Model.IsAdmin ? "Remove Admin" : "Make Admin")</button>
+            </form>
+        }
+        <a asp-controller="Members" asp-action="Index" class="btn btn-secondary">Back to Members</a>
+    </div>
 </div>
 
 <div class="card shadow-sm mb-4">
@@ -22,6 +42,10 @@
                 else
                 {
                     <span class="badge bg-success ms-1">Member</span>
+                }
+                @if (Model.IsLockedOut)
+                {
+                    <span class="badge bg-danger ms-1">Locked</span>
                 }
             </h4>
             <p class="mb-1 text-muted"><strong>Email:</strong> @(Model.Email ?? "-")</p>

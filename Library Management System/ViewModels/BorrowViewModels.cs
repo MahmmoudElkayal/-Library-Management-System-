@@ -14,6 +14,8 @@ namespace LibraryManagementSystem.ViewModels
         public DateTime? DueDate { get; set; }
         public DateTime? ReturnDate { get; set; }
         public BorrowStatus Status { get; set; }
+        public int RenewalCount { get; set; }
+        public bool CanRenew { get; set; }
     }
 
     public class MyBorrowsViewModel

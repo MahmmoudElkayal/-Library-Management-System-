@@ -11,7 +11,8 @@ namespace LibraryManagementSystem.Interfaces
             int? authorId,
             bool availableOnly,
             int page,
-            int pageSize);
+            int pageSize,
+            bool includeArchived = false);
 
         Task<BookDetailsViewModel?> GetDetailsAsync(int id);
         Task<BookAddViewModel> GetCreateFormAsync();
@@ -20,5 +21,7 @@ namespace LibraryManagementSystem.Interfaces
         Task<BookEditViewModel?> GetEditFormAsync(int id);
         Task<ServiceResult> UpdateBookAsync(BookEditViewModel vm);
         Task<ServiceResult> DeleteBookAsync(int id);
+        Task<ServiceResult> ArchiveBookAsync(int id);
+        Task<ServiceResult> RestoreBookAsync(int id);
     }
 }

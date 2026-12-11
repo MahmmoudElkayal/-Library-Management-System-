@@ -24,6 +24,10 @@
 
                 <div class="mb-3 d-flex flex-wrap gap-2">
                     <span class="badge bg-info text-dark">@(Model.CategoryName ?? "Uncategorized")</span>
+                    @if (Model.IsArchived)
+                    {
+                        <span class="badge bg-dark">Archived</span>
+                    }
                     @if (Model.AvailableCopies > 0)
                     {
                         <span class="badge bg-success">@Model.AvailableCopies of @Model.TotalCopies copies available</span>
@@ -35,6 +39,10 @@
                     @if (Model.PublishedYear.HasValue)
                     {
                         <span class="badge bg-secondary">Published @Model.PublishedYear</span>
+                    }
+                    @if (Model.ActiveReservationsCount > 0)
+                    {
+                        <span class="badge bg-warning text-dark">@Model.ActiveReservationsCount on waitlist</span>
                     }
                 </div>
 
@@ -54,7 +62,11 @@
                 <div class="d-flex flex-wrap gap-2 mt-4">
                     @if (User.Identity?.IsAuthenticated == true && User.IsInRole("Member"))
                     {
-                        if (Model.AvailableCopies > 0)
+                        if (Model.IsArchived)
+                        {
+                            <button type="button" class="btn btn-secondary" disabled>Archived</button>
+                        }
+                        else if (Model.AvailableCopies > 0)
                         {
                             <form method="post" asp-controller="Borrow" asp-action="QuickRequest" asp-route-bookId="@Model.Id" style="display:inline;">
                                 <button type="submit" class="btn btn-success">Request This Book</button>
@@ -62,7 +74,9 @@
                         }
                         else
                         {
-                            <button type="button" class="btn btn-secondary" disabled>Currently Unavailable</button>
+                            <form method="post" asp-controller="Reservations" asp-action="Reserve" asp-route-bookId="@Model.Id" style="display:inline;">
+                                <button type="submit" class="btn btn-primary">Join Waitlist</button>
+                            </form>
                         }
                     }
                     else if (User.Identity?.IsAuthenticated != true)

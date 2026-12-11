@@ -37,13 +37,19 @@ namespace LibraryManagementSystem.Repositories
             int? authorId,
             bool availableOnly,
             int page,
-            int pageSize)
+            int pageSize,
+            bool includeArchived = false)
         {
             var query = context.Books
                 .AsNoTracking()
                 .Include(b => b.Author)
                 .Include(b => b.Category)
                 .AsQueryable();
+
+            if (!includeArchived)
+            {
+                query = query.Where(b => !b.IsArchived);
+            }
 
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -66,7 +72,7 @@ namespace LibraryManagementSystem.Repositories
 
             if (availableOnly)
             {
-                query = query.Where(b => b.AvailableCopies > 0);
+                query = query.Where(b => !b.IsArchived && b.AvailableCopies > 0);
             }
 
             query = query.OrderBy(b => b.Title);
@@ -76,16 +82,21 @@ namespace LibraryManagementSystem.Repositories
         public Task<List<Book>> GetAvailableBooksAsync() =>
             context.Books
                 .AsNoTracking()
-                .Where(b => b.AvailableCopies > 0)
+                .Where(b => !b.IsArchived && b.AvailableCopies > 0)
                 .OrderBy(b => b.Title)
                 .ToListAsync();
 
         public async Task<(int TotalBooks, int AvailableBooks, int TotalCopies)> GetInventoryStatsAsync()
         {
-            int totalBooks = await context.Books.CountAsync();
-            int availableBooks = await context.Books.CountAsync(b => b.AvailableCopies > 0);
-            int totalCopies = await context.Books.SumAsync(b => (int?)b.TotalCopies) ?? 0;
+            int totalBooks = await context.Books.CountAsync(b => !b.IsArchived);
+            int availableBooks = await context.Books.CountAsync(b => !b.IsArchived && b.AvailableCopies > 0);
+            int totalCopies = await context.Books
+                .Where(b => !b.IsArchived)
+                .SumAsync(b => (int?)b.TotalCopies) ?? 0;
             return (totalBooks, availableBooks, totalCopies);
         }
+
+        public void SetOriginalRowVersion(Book book, byte[] rowVersion) =>
+            context.Entry(book).Property(b => b.RowVersion).OriginalValue = rowVersion;
     }
 }

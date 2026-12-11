@@ -12,6 +12,7 @@ namespace LibraryManagementSystem.Repositories
         public ICategoryRepository Categories { get; }
         public IBorrowRepository Borrows { get; }
         public IFineRepository Fines { get; }
+        public IReservationRepository Reservations { get; }
 
         public UnitOfWork(
             LibraryDbContext context,
@@ -19,7 +20,8 @@ namespace LibraryManagementSystem.Repositories
             IAuthorRepository authors,
             ICategoryRepository categories,
             IBorrowRepository borrows,
-            IFineRepository fines)
+            IFineRepository fines,
+            IReservationRepository reservations)
         {
             this.context = context;
             Books = books;
@@ -27,6 +29,7 @@ namespace LibraryManagementSystem.Repositories
             Categories = categories;
             Borrows = borrows;
             Fines = fines;
+            Reservations = reservations;
         }
 
         public Task<int> SaveChangesAsync(CancellationToken ct = default) =>

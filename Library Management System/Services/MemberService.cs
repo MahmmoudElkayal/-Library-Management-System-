@@ -10,11 +10,16 @@ namespace LibraryManagementSystem.Services
     {
         private readonly UserManager<LibraryMember> userManager;
         private readonly IUnitOfWork unitOfWork;
+        private readonly ILogger<MemberService> logger;
 
-        public MemberService(UserManager<LibraryMember> userManager, IUnitOfWork unitOfWork)
+        public MemberService(
+            UserManager<LibraryMember> userManager,
+            IUnitOfWork unitOfWork,
+            ILogger<MemberService> logger)
         {
             this.userManager = userManager;
             this.unitOfWork = unitOfWork;
+            this.logger = logger;
         }
 
         public async Task<MemberListViewModel> GetMembersPageAsync(string? search, int page, int pageSize)
@@ -61,7 +66,9 @@ namespace LibraryManagementSystem.Services
                     ActiveBorrowsCount = counts.ActiveCount,
                     TotalBorrowsCount = counts.TotalCount,
                     UnpaidFinesTotal = unpaidTotal,
-                    IsAdmin = adminIds.Contains(u.Id)
+                    IsAdmin = adminIds.Contains(u.Id),
+                    IsLockedOut = u.LockoutEnd.HasValue && u.LockoutEnd.Value > DateTimeOffset.UtcNow,
+                    LockoutEnd = u.LockoutEnd
                 };
             }).ToList();
 
@@ -104,10 +111,139 @@ namespace LibraryManagementSystem.Services
                 Address = user.Address,
                 ProfileImage = user.ProfileImage,
                 IsAdmin = await userManager.IsInRoleAsync(user, "Admin"),
+                IsLockedOut = user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow,
+                LockoutEnd = user.LockoutEnd,
                 BorrowHistory = borrows.Select(MapBorrowListItem).ToList(),
                 Fines = fineItems,
                 TotalUnpaidFines = fineItems.Where(f => !f.IsPaid).Sum(f => f.Amount)
             };
+        }
+
+        public async Task<ServiceResult> ToggleLockoutAsync(string targetUserId, string currentAdminId)
+        {
+            if (string.Equals(targetUserId, currentAdminId, StringComparison.Ordinal))
+            {
+                return ServiceResult.Fail("You cannot lock or unlock your own account.");
+            }
+
+            var user = await userManager.FindByIdAsync(targetUserId);
+            if (user == null)
+            {
+                return ServiceResult.NotFound("Member not found.");
+            }
+
+            bool isLocked = user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow;
+
+            if (isLocked)
+            {
+                var unlockResult = await userManager.SetLockoutEndDateAsync(user, null);
+                if (!unlockResult.Succeeded) return ServiceResult.Fail(DescribeErrors(unlockResult));
+
+                var resetResult = await userManager.ResetAccessFailedCountAsync(user);
+                if (!resetResult.Succeeded) return ServiceResult.Fail(DescribeErrors(resetResult));
+
+                logger.LogInformation(
+                    "Administrator {AdminId} unlocked account {TargetUserId}.",
+                    currentAdminId, targetUserId);
+                return ServiceResult.Ok("Account unlocked successfully.");
+            }
+
+            if (await userManager.IsInRoleAsync(user, "Admin"))
+            {
+                var admins = await userManager.GetUsersInRoleAsync("Admin");
+                if (admins.Count <= 1)
+                {
+                    return ServiceResult.Fail("Cannot lock the last remaining administrator account.");
+                }
+            }
+
+            var enableResult = await userManager.SetLockoutEnabledAsync(user, true);
+            if (!enableResult.Succeeded) return ServiceResult.Fail(DescribeErrors(enableResult));
+
+            var lockResult = await userManager.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddYears(100));
+            if (!lockResult.Succeeded) return ServiceResult.Fail(DescribeErrors(lockResult));
+
+            var stampResult = await userManager.UpdateSecurityStampAsync(user);
+            if (!stampResult.Succeeded)
+            {
+                logger.LogWarning(
+                    "Locked user {TargetUserId}, but security stamp update failed: {Errors}",
+                    targetUserId, DescribeErrors(stampResult));
+            }
+
+            logger.LogInformation(
+                "Administrator {AdminId} locked account {TargetUserId}.",
+                currentAdminId, targetUserId);
+            return ServiceResult.Ok("Account locked successfully.");
+        }
+
+        public async Task<ServiceResult> ToggleAdminRoleAsync(string targetUserId, string currentAdminId)
+        {
+            if (string.Equals(targetUserId, currentAdminId, StringComparison.Ordinal))
+            {
+                return ServiceResult.Fail("You cannot change your own administrator role.");
+            }
+
+            var user = await userManager.FindByIdAsync(targetUserId);
+            if (user == null)
+            {
+                return ServiceResult.NotFound("Member not found.");
+            }
+
+            if (await userManager.IsInRoleAsync(user, "Admin"))
+            {
+                var admins = await userManager.GetUsersInRoleAsync("Admin");
+                if (admins.Count <= 1)
+                {
+                    return ServiceResult.Fail("Cannot demote the last remaining administrator.");
+                }
+
+                if (!await userManager.IsInRoleAsync(user, "Member"))
+                {
+                    var addMemberResult = await userManager.AddToRoleAsync(user, "Member");
+                    if (!addMemberResult.Succeeded) return ServiceResult.Fail(DescribeErrors(addMemberResult));
+                }
+
+                var removeResult = await userManager.RemoveFromRoleAsync(user, "Admin");
+                if (!removeResult.Succeeded) return ServiceResult.Fail(DescribeErrors(removeResult));
+
+                var stampResult = await userManager.UpdateSecurityStampAsync(user);
+                if (!stampResult.Succeeded)
+                {
+                    logger.LogWarning(
+                        "Removed Admin role from {TargetUserId}, but security stamp update failed: {Errors}",
+                        targetUserId, DescribeErrors(stampResult));
+                }
+
+                logger.LogInformation(
+                    "Administrator {AdminId} removed administrator privileges from user {TargetUserId}.",
+                    currentAdminId, targetUserId);
+                return ServiceResult.Ok("Administrator privileges removed.");
+            }
+
+            var addResult = await userManager.AddToRoleAsync(user, "Admin");
+            if (!addResult.Succeeded) return ServiceResult.Fail(DescribeErrors(addResult));
+
+            var promoteStampResult = await userManager.UpdateSecurityStampAsync(user);
+            if (!promoteStampResult.Succeeded)
+            {
+                logger.LogWarning(
+                    "Promoted user {TargetUserId} to Admin, but security stamp update failed: {Errors}",
+                    targetUserId, DescribeErrors(promoteStampResult));
+            }
+
+            logger.LogInformation(
+                "Administrator {AdminId} promoted user {TargetUserId} to Administrator.",
+                currentAdminId, targetUserId);
+            return ServiceResult.Ok("Member promoted to Administrator.");
+        }
+
+        private static string DescribeErrors(IdentityResult result)
+        {
+            var description = string.Join(" ", result.Errors.Select(e => e.Description));
+            return string.IsNullOrWhiteSpace(description)
+                ? "The operation could not be completed. Please try again."
+                : description;
         }
 
         private static BorrowListItemViewModel MapBorrowListItem(BorrowRecord br) =>

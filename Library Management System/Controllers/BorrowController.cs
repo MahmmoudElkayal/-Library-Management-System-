@@ -113,6 +113,27 @@ namespace LibraryManagementSystem.Controllers
             return RedirectToAction(nameof(MyBorrows));
         }
 
+        [HttpPost]
+        [Authorize(Roles = "Member")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Renew(int id)
+        {
+            var memberId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+            var result = await borrowService.RenewBorrowAsync(id, memberId);
+            if (result.IsNotFound) return NotFound();
+
+            if (result.Succeeded)
+            {
+                TempData["Success"] = result.Message;
+            }
+            else
+            {
+                TempData["Error"] = result.Message;
+            }
+
+            return RedirectToAction(nameof(MyBorrows));
+        }
+
         [HttpGet]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Approve(int id)
