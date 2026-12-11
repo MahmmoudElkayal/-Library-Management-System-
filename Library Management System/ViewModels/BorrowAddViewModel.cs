@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using LibraryManagementSystem.Models;
 
 namespace LibraryManagementSystem.ViewModels
 {
@@ -13,7 +12,7 @@ namespace LibraryManagementSystem.ViewModels
         [Display(Name = "Member")]
         public string MemberId { get; set; } = string.Empty;
 
-        public List<Book>? Books { get; set; }
-        public List<LibraryMember>? Members { get; set; }
+        public List<LookupItemViewModel>? Books { get; set; }
+        public List<StringLookupItemViewModel>? Members { get; set; }
     }
 }

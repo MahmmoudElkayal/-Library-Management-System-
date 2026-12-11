@@ -1,26 +1,17 @@
 using LibraryManagementSystem.Interfaces;
-using LibraryManagementSystem.Models;
 using LibraryManagementSystem.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace LibraryManagementSystem.Controllers
 {
     public class BooksController : Controller
     {
-        private readonly IUnitOfWork unitOfWork;
-        private readonly IFileStorageService fileStorage;
-        private readonly ILogger<BooksController> logger;
+        private readonly IBookService bookService;
 
-        public BooksController(
-            IUnitOfWork unitOfWork,
-            IFileStorageService fileStorage,
-            ILogger<BooksController> logger)
+        public BooksController(IBookService bookService)
         {
-            this.unitOfWork = unitOfWork;
-            this.fileStorage = fileStorage;
-            this.logger = logger;
+            this.bookService = bookService;
         }
 
         public async Task<IActionResult> Index(
@@ -30,22 +21,13 @@ namespace LibraryManagementSystem.Controllers
             bool availableOnly = false,
             int page = 1)
         {
-            var vm = new BookCatalogViewModel
-            {
-                Search = search,
-                CategoryId = categoryId,
-                AuthorId = authorId,
-                AvailableOnly = availableOnly,
-                Books = await unitOfWork.Books.SearchPagedAsync(search, categoryId, authorId, availableOnly, page, 10),
-                Categories = await unitOfWork.Categories.GetAllAsync(),
-                Authors = await unitOfWork.Authors.GetAllAsync()
-            };
+            var vm = await bookService.GetCatalogAsync(search, categoryId, authorId, availableOnly, page, 10);
             return View("Index", vm);
         }
 
         public async Task<IActionResult> Details(int id)
         {
-            var book = await unitOfWork.Books.GetByIdWithDetailsAsync(id);
+            var book = await bookService.GetDetailsAsync(id);
             if (book == null) return NotFound();
             return View("Details", book);
         }
@@ -54,11 +36,7 @@ namespace LibraryManagementSystem.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Create()
         {
-            var vm = new BookAddViewModel
-            {
-                Authors = await unitOfWork.Authors.GetAllAsync(),
-                Categories = await unitOfWork.Categories.GetAllAsync()
-            };
+            var vm = await bookService.GetCreateFormAsync();
             return View("Create", vm);
         }
 
@@ -69,47 +47,19 @@ namespace LibraryManagementSystem.Controllers
         {
             if (ModelState.IsValid)
             {
-                string? savedImage = null;
-                try
+                var result = await bookService.CreateBookAsync(vm);
+                if (result.Succeeded)
                 {
-                    var book = new Book
-                    {
-                        Title = vm.Title,
-                        ISBN = vm.ISBN,
-                        Description = vm.Description,
-                        PublishedYear = vm.PublishedYear,
-                        TotalCopies = vm.TotalCopies,
-                        AvailableCopies = vm.TotalCopies,
-                        AuthorId = vm.AuthorId,
-                        CategoryId = vm.CategoryId
-                    };
-
-                    if (vm.CoverImage != null && vm.CoverImage.Length > 0)
-                    {
-                        savedImage = await fileStorage.SaveImageAsync(vm.CoverImage, "books");
-                        book.CoverImage = savedImage;
-                    }
-
-                    await unitOfWork.Books.AddAsync(book);
-                    await unitOfWork.SaveChangesAsync();
-                    TempData["Success"] = "Book added successfully.";
+                    TempData["Success"] = result.Message ?? "Book added successfully.";
                     return RedirectToAction(nameof(Index));
                 }
-                catch (InvalidOperationException ex)
-                {
-                    fileStorage.DeleteImage(savedImage, "books");
-                    ModelState.AddModelError("", ex.Message);
-                }
-                catch (Exception ex)
-                {
-                    fileStorage.DeleteImage(savedImage, "books");
-                    logger.LogError(ex, "Failed to create book {Title}.", vm.Title);
-                    ModelState.AddModelError("", "An error occurred while adding the book. Please try again.");
-                }
+
+                ModelState.AddModelError(
+                    result.FieldName ?? string.Empty,
+                    result.Message ?? "An error occurred while adding the book. Please try again.");
             }
 
-            vm.Authors = await unitOfWork.Authors.GetAllAsync();
-            vm.Categories = await unitOfWork.Categories.GetAllAsync();
+            await bookService.PopulateFormLookupsAsync(vm);
             return View("Create", vm);
         }
 
@@ -117,23 +67,8 @@ namespace LibraryManagementSystem.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Edit(int id)
         {
-            var book = await unitOfWork.Books.GetByIdAsync(id);
-            if (book == null) return NotFound();
-
-            var vm = new BookEditViewModel
-            {
-                Id = book.Id,
-                Title = book.Title,
-                ISBN = book.ISBN,
-                Description = book.Description,
-                PublishedYear = book.PublishedYear,
-                TotalCopies = book.TotalCopies,
-                AuthorId = book.AuthorId,
-                CategoryId = book.CategoryId,
-                CurrentCoverImage = book.CoverImage,
-                Authors = await unitOfWork.Authors.GetAllAsync(),
-                Categories = await unitOfWork.Categories.GetAllAsync()
-            };
+            var vm = await bookService.GetEditFormAsync(id);
+            if (vm == null) return NotFound();
             return View("Edit", vm);
         }
 
@@ -142,70 +77,28 @@ namespace LibraryManagementSystem.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(BookEditViewModel vm)
         {
-            string? oldCoverImage = vm.CurrentCoverImage;
-
             if (ModelState.IsValid)
             {
-                string? newCoverImage = null;
-                try
+                var result = await bookService.UpdateBookAsync(vm);
+                if (result.Succeeded)
                 {
-                    var book = await unitOfWork.Books.GetByIdAsync(vm.Id);
-                    if (book == null) return NotFound();
-
-                    oldCoverImage = book.CoverImage;
-
-                    int checkedOutCopies = Math.Max(0, book.TotalCopies - book.AvailableCopies);
-                    if (vm.TotalCopies < checkedOutCopies)
-                    {
-                        ModelState.AddModelError(
-                            nameof(vm.TotalCopies),
-                            $"Total copies cannot be less than the {checkedOutCopies} copy(ies) currently checked out.");
-                    }
-                    else
-                    {
-                        book.Title = vm.Title;
-                        book.ISBN = vm.ISBN;
-                        book.Description = vm.Description;
-                        book.PublishedYear = vm.PublishedYear;
-                        book.TotalCopies = vm.TotalCopies;
-                        book.AvailableCopies = vm.TotalCopies - checkedOutCopies;
-                        book.AuthorId = vm.AuthorId;
-                        book.CategoryId = vm.CategoryId;
-
-                        if (vm.CoverImage != null && vm.CoverImage.Length > 0)
-                        {
-                            newCoverImage = await fileStorage.SaveImageAsync(vm.CoverImage, "books");
-                            book.CoverImage = newCoverImage;
-                        }
-
-                        unitOfWork.Books.Update(book);
-                        await unitOfWork.SaveChangesAsync();
-
-                        if (newCoverImage != null && !string.IsNullOrEmpty(oldCoverImage))
-                        {
-                            fileStorage.DeleteImage(oldCoverImage, "books");
-                        }
-
-                        TempData["Success"] = "Book updated successfully.";
-                        return RedirectToAction(nameof(Index));
-                    }
+                    TempData["Success"] = result.Message ?? "Book updated successfully.";
+                    return RedirectToAction(nameof(Index));
                 }
-                catch (InvalidOperationException ex)
+
+                if (result.IsNotFound)
                 {
-                    fileStorage.DeleteImage(newCoverImage, "books");
-                    ModelState.AddModelError("", ex.Message);
+                    return NotFound();
                 }
-                catch (Exception ex)
-                {
-                    fileStorage.DeleteImage(newCoverImage, "books");
-                    logger.LogError(ex, "Failed to update book {BookId}.", vm.Id);
-                    ModelState.AddModelError("", "An error occurred while updating the book. Please try again.");
-                }
+
+                ModelState.AddModelError(
+                    result.FieldName ?? string.Empty,
+                    result.Message ?? "An error occurred while updating the book. Please try again.");
             }
 
-            vm.CurrentCoverImage = oldCoverImage;
-            vm.Authors = await unitOfWork.Authors.GetAllAsync();
-            vm.Categories = await unitOfWork.Categories.GetAllAsync();
+            var existing = await bookService.GetEditFormAsync(vm.Id);
+            vm.CurrentCoverImage = existing?.CurrentCoverImage ?? vm.CurrentCoverImage;
+            await bookService.PopulateFormLookupsAsync(vm);
             return View("Edit", vm);
         }
 
@@ -214,32 +107,14 @@ namespace LibraryManagementSystem.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
-            var book = await unitOfWork.Books.GetByIdAsync(id);
-            if (book == null)
+            var result = await bookService.DeleteBookAsync(id);
+            if (result.Succeeded)
             {
-                TempData["Error"] = "Book not found.";
-                return RedirectToAction(nameof(Index));
+                TempData["Success"] = result.Message ?? "Book deleted successfully.";
             }
-
-            if (await unitOfWork.Borrows.HasRecordsForBookAsync(id))
+            else
             {
-                TempData["Error"] = "Cannot delete this book because it has borrow history.";
-                return RedirectToAction(nameof(Index));
-            }
-
-            try
-            {
-                var coverImage = book.CoverImage;
-                unitOfWork.Books.Remove(book);
-                await unitOfWork.SaveChangesAsync();
-
-                fileStorage.DeleteImage(coverImage, "books");
-                TempData["Success"] = "Book deleted successfully.";
-            }
-            catch (DbUpdateException ex)
-            {
-                logger.LogWarning(ex, "Database constraint prevented deleting book {BookId}.", id);
-                TempData["Error"] = "Cannot delete this book because it is referenced by existing records.";
+                TempData["Error"] = result.Message ?? "Unable to delete book.";
             }
 
             return RedirectToAction(nameof(Index));

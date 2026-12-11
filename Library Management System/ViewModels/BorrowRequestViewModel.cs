@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using LibraryManagementSystem.Models;
 
 namespace LibraryManagementSystem.ViewModels
 {
@@ -9,6 +8,6 @@ namespace LibraryManagementSystem.ViewModels
         [Range(1, int.MaxValue, ErrorMessage = "Please select a book")]
         public int BookId { get; set; }
 
-        public List<Book>? Books { get; set; }
+        public List<LookupItemViewModel>? Books { get; set; }
     }
 }

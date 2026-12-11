@@ -1,4 +1,6 @@
+using LibraryManagementSystem.Models;
 using LibraryManagementSystem.Services;
+using LibraryManagementSystem.ViewModels;
 
 namespace LibraryManagementSystem.Interfaces
 {
@@ -10,5 +12,21 @@ namespace LibraryManagementSystem.Interfaces
         Task<ServiceResult> CancelRequestAsync(int borrowRecordId, string memberId);
         Task<ServiceResult> CreateDirectBorrowAsync(int bookId, string memberId);
         Task<ServiceResult> ReturnBookAsync(int borrowRecordId);
+
+        Task<BorrowFilterViewModel> GetBorrowsPageAsync(
+            string? search,
+            BorrowStatus? status,
+            bool overdueOnly,
+            int page,
+            int pageSize);
+
+        Task<PendingRequestsViewModel> GetPendingRequestsAsync();
+        Task<MyBorrowsViewModel> GetMemberBorrowsAsync(string memberId);
+        Task<BorrowRequestViewModel> GetRequestBookFormAsync(int? bookId = null);
+        Task PopulateRequestBookFormAsync(BorrowRequestViewModel vm);
+        Task<ServiceResult<BorrowApproveViewModel>> GetApproveFormAsync(int id);
+        Task PopulateApproveFormDetailsAsync(BorrowApproveViewModel vm);
+        Task<BorrowAddViewModel> GetDirectBorrowFormAsync();
+        Task PopulateDirectBorrowFormAsync(BorrowAddViewModel vm);
     }
 }

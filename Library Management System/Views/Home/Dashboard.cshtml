@@ -102,8 +102,8 @@
                             @foreach (var req in Model.RecentPendingRequests)
                             {
                                 <tr>
-                                    <td>@req.Book?.Title</td>
-                                    <td>@req.Member?.UserName</td>
+                                    <td>@req.BookTitle</td>
+                                    <td>@req.MemberName</td>
                                     <td>@req.RequestedDate.ToLocalDateString()</td>
                                     <td class="text-end">
                                         <a asp-controller="Borrow" asp-action="Approve" asp-route-id="@req.Id" class="btn btn-success btn-sm">Approve</a>
@@ -144,8 +144,8 @@
                             {
                                 var due = ov.DueDate ?? ov.BorrowDate?.AddDays(Model.LoanPeriodDays);
                                 <tr>
-                                    <td>@ov.Book?.Title</td>
-                                    <td>@ov.Member?.UserName</td>
+                                    <td>@ov.BookTitle</td>
+                                    <td>@ov.MemberName</td>
                                     <td class="text-danger fw-semibold">@due.ToLocalDateString()</td>
                                     <td class="text-end">
                                         <form method="post" asp-controller="Borrow" asp-action="ReturnBook" asp-route-id="@ov.Id" style="display:inline;">

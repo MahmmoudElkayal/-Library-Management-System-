@@ -1,9 +1,9 @@
-@model IEnumerable<BorrowRecord>
+@model PendingRequestsViewModel
 @{ ViewData["Title"] = "Pending Requests"; }
 
 <h1>Pending Borrow Requests</h1>
 
-@if (!Model.Any())
+@if (!Model.Requests.Any())
 {
     <div class="alert alert-info">No pending requests.</div>
 }
@@ -20,12 +20,12 @@ else
             </tr>
         </thead>
         <tbody>
-            @foreach (var record in Model)
+            @foreach (var record in Model.Requests)
             {
                 <tr>
                     <td>@record.Id</td>
-                    <td>@record.Book?.Title</td>
-                    <td>@record.Member?.UserName</td>
+                    <td>@record.BookTitle</td>
+                    <td>@record.MemberName</td>
                     <td>@record.RequestedDate.ToLocalDateString()</td>
                     <td>
                         <a asp-controller="Borrow" asp-action="Approve" asp-route-id="@record.Id" class="btn btn-success btn-sm">Approve</a>

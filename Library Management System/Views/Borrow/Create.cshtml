@@ -8,7 +8,7 @@
 
     <div class="mb-3">
         <label asp-for="BookId" class="form-label"></label>
-        <select asp-for="BookId" class="form-control" asp-items="@(new SelectList(Model.Books, "Id", "Title"))">
+        <select asp-for="BookId" class="form-control" asp-items="@(new SelectList(Model.Books, "Id", "Name"))">
             <option value="">-- Select Book --</option>
         </select>
         <span asp-validation-for="BookId" class="text-danger"></span>
@@ -16,7 +16,7 @@
 
     <div class="mb-3">
         <label asp-for="MemberId" class="form-label"></label>
-        <select asp-for="MemberId" class="form-control" asp-items="@(new SelectList(Model.Members, "Id", "UserName"))">
+        <select asp-for="MemberId" class="form-control" asp-items="@(new SelectList(Model.Members, "Id", "Name"))">
             <option value="">-- Select Member --</option>
         </select>
         <span asp-validation-for="MemberId" class="text-danger"></span>

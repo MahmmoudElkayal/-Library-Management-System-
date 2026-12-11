@@ -49,9 +49,24 @@ namespace LibraryManagementSystem.Services
                 UnpaidFinesCount = unpaidCount,
                 TotalUnpaidFinesAmount = unpaidAmount,
                 LoanPeriodDays = settings.LoanPeriodDays,
-                RecentPendingRequests = recentPending,
-                RecentOverdueBorrows = recentOverdue
+                RecentPendingRequests = recentPending.Select(MapBorrowListItem).ToList(),
+                RecentOverdueBorrows = recentOverdue.Select(MapBorrowListItem).ToList()
             };
         }
+
+        private static BorrowListItemViewModel MapBorrowListItem(BorrowRecord br) =>
+            new()
+            {
+                Id = br.Id,
+                BookId = br.BookId,
+                BookTitle = br.Book?.Title ?? string.Empty,
+                MemberId = br.MemberId,
+                MemberName = br.Member?.UserName ?? string.Empty,
+                RequestedDate = br.RequestedDate,
+                BorrowDate = br.BorrowDate,
+                DueDate = br.DueDate,
+                ReturnDate = br.ReturnDate,
+                Status = br.Status
+            };
     }
 }

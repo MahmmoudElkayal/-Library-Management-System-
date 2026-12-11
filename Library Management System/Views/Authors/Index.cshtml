@@ -1,4 +1,4 @@
-@model IEnumerable<Author>
+@model IEnumerable<AuthorListItemViewModel>
 @{ ViewData["Title"] = "Authors"; }
 
 <h1>Authors</h1>
@@ -10,6 +10,7 @@
             <th>Id</th>
             <th>Name</th>
             <th>Bio</th>
+            <th>Books</th>
             <th></th>
         </tr>
     </thead>
@@ -20,6 +21,7 @@
                 <td>@author.Id</td>
                 <td>@author.Name</td>
                 <td>@author.Bio</td>
+                <td><span class="badge bg-secondary">@author.BookCount</span></td>
                 <td>
                     <a asp-controller="Authors" asp-action="Details" asp-route-id="@author.Id" class="btn btn-primary btn-sm">Details</a>
                     <a asp-controller="Authors" asp-action="Edit" asp-route-id="@author.Id" class="btn btn-warning btn-sm">Edit</a>

@@ -1,5 +1,3 @@
-using LibraryManagementSystem.Models;
-
 namespace LibraryManagementSystem.ViewModels
 {
     public class DashboardViewModel
@@ -17,7 +15,7 @@ namespace LibraryManagementSystem.ViewModels
         public decimal TotalUnpaidFinesAmount { get; set; }
         public int LoanPeriodDays { get; set; } = 14;
 
-        public List<BorrowRecord> RecentPendingRequests { get; set; } = new();
-        public List<BorrowRecord> RecentOverdueBorrows { get; set; } = new();
+        public List<BorrowListItemViewModel> RecentPendingRequests { get; set; } = new();
+        public List<BorrowListItemViewModel> RecentOverdueBorrows { get; set; } = new();
     }
 }

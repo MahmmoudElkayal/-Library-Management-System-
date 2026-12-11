@@ -1,6 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using LibraryManagementSystem.Attributes;
-using LibraryManagementSystem.Models;
 using Microsoft.AspNetCore.Http;
 
 namespace LibraryManagementSystem.ViewModels
@@ -40,7 +39,7 @@ namespace LibraryManagementSystem.ViewModels
         [Range(1, int.MaxValue, ErrorMessage = "Please select a category")]
         public int CategoryId { get; set; }
 
-        public List<Author>? Authors { get; set; }
-        public List<Category>? Categories { get; set; }
+        public List<LookupItemViewModel>? Authors { get; set; }
+        public List<LookupItemViewModel>? Categories { get; set; }
     }
 }

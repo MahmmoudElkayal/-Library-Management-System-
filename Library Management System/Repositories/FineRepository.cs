@@ -23,6 +23,7 @@ namespace LibraryManagementSystem.Repositories
         public Task<List<Fine>> GetByMemberIdAsync(string memberId) =>
             context.Fines
                 .AsNoTracking()
+                .Include(f => f.Member)
                 .Include(f => f.BorrowRecord)
                     .ThenInclude(br => br!.Book)
                 .Where(f => f.MemberId == memberId)

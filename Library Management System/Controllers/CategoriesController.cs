@@ -1,33 +1,29 @@
 using LibraryManagementSystem.Interfaces;
-using LibraryManagementSystem.Models;
 using LibraryManagementSystem.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace LibraryManagementSystem.Controllers
 {
     [Authorize(Roles = "Admin")]
     public class CategoriesController : Controller
     {
-        private readonly IUnitOfWork unitOfWork;
-        private readonly ILogger<CategoriesController> logger;
+        private readonly ICategoryService categoryService;
 
-        public CategoriesController(IUnitOfWork unitOfWork, ILogger<CategoriesController> logger)
+        public CategoriesController(ICategoryService categoryService)
         {
-            this.unitOfWork = unitOfWork;
-            this.logger = logger;
+            this.categoryService = categoryService;
         }
 
         public async Task<IActionResult> Index()
         {
-            var categories = await unitOfWork.Categories.GetAllAsync();
+            var categories = await categoryService.GetAllAsync();
             return View("Index", categories);
         }
 
         public async Task<IActionResult> Details(int id)
         {
-            var category = await unitOfWork.Categories.GetByIdAsync(id);
+            var category = await categoryService.GetDetailsAsync(id);
             if (category == null) return NotFound();
             return View("Details", category);
         }
@@ -44,39 +40,26 @@ namespace LibraryManagementSystem.Controllers
         {
             if (ModelState.IsValid)
             {
-                try
+                var result = await categoryService.CreateCategoryAsync(vm);
+                if (result.Succeeded)
                 {
-                    var category = new Category
-                    {
-                        Name = vm.Name,
-                        Description = vm.Description
-                    };
-                    await unitOfWork.Categories.AddAsync(category);
-                    await unitOfWork.SaveChangesAsync();
-                    TempData["Success"] = "Category added successfully.";
+                    TempData["Success"] = result.Message ?? "Category added successfully.";
                     return RedirectToAction(nameof(Index));
                 }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex, "Failed to create category {CategoryName}.", vm.Name);
-                    ModelState.AddModelError("", "An error occurred while adding the category. Please try again.");
-                }
+
+                ModelState.AddModelError(
+                    result.FieldName ?? string.Empty,
+                    result.Message ?? "An error occurred while adding the category. Please try again.");
             }
+
             return View("Create", vm);
         }
 
         [HttpGet]
         public async Task<IActionResult> Edit(int id)
         {
-            var category = await unitOfWork.Categories.GetByIdAsync(id);
-            if (category == null) return NotFound();
-
-            var vm = new CategoryEditViewModel
-            {
-                Id = category.Id,
-                Name = category.Name,
-                Description = category.Description
-            };
+            var vm = await categoryService.GetEditFormAsync(id);
+            if (vm == null) return NotFound();
             return View("Edit", vm);
         }
 
@@ -86,24 +69,23 @@ namespace LibraryManagementSystem.Controllers
         {
             if (ModelState.IsValid)
             {
-                try
+                var result = await categoryService.UpdateCategoryAsync(vm);
+                if (result.Succeeded)
                 {
-                    var category = await unitOfWork.Categories.GetByIdAsync(vm.Id);
-                    if (category == null) return NotFound();
-
-                    category.Name = vm.Name;
-                    category.Description = vm.Description;
-                    unitOfWork.Categories.Update(category);
-                    await unitOfWork.SaveChangesAsync();
-                    TempData["Success"] = "Category updated successfully.";
+                    TempData["Success"] = result.Message ?? "Category updated successfully.";
                     return RedirectToAction(nameof(Index));
                 }
-                catch (Exception ex)
+
+                if (result.IsNotFound)
                 {
-                    logger.LogError(ex, "Failed to update category {CategoryId}.", vm.Id);
-                    ModelState.AddModelError("", "An error occurred while updating the category. Please try again.");
+                    return NotFound();
                 }
+
+                ModelState.AddModelError(
+                    result.FieldName ?? string.Empty,
+                    result.Message ?? "An error occurred while updating the category. Please try again.");
             }
+
             return View("Edit", vm);
         }
 
@@ -111,29 +93,14 @@ namespace LibraryManagementSystem.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
-            var category = await unitOfWork.Categories.GetByIdAsync(id);
-            if (category == null)
+            var result = await categoryService.DeleteCategoryAsync(id);
+            if (result.Succeeded)
             {
-                TempData["Error"] = "Category not found.";
-                return RedirectToAction(nameof(Index));
+                TempData["Success"] = result.Message ?? "Category deleted successfully.";
             }
-
-            if (await unitOfWork.Books.HasBooksInCategoryAsync(id))
+            else
             {
-                TempData["Error"] = "Cannot delete this category because there are books assigned to it.";
-                return RedirectToAction(nameof(Index));
-            }
-
-            try
-            {
-                unitOfWork.Categories.Remove(category);
-                await unitOfWork.SaveChangesAsync();
-                TempData["Success"] = "Category deleted successfully.";
-            }
-            catch (DbUpdateException ex)
-            {
-                logger.LogWarning(ex, "Database constraint prevented deleting category {CategoryId}.", id);
-                TempData["Error"] = "Cannot delete this category because it is referenced by existing books.";
+                TempData["Error"] = result.Message ?? "Unable to delete category.";
             }
 
             return RedirectToAction(nameof(Index));

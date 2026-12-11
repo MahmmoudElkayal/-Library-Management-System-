@@ -56,12 +56,12 @@ else
             {
                 <tr>
                     <td>@fine.Id</td>
-                    <td>@(fine.Member?.UserName ?? "Unknown Member")</td>
+                    <td>@(string.IsNullOrEmpty(fine.MemberName) ? "Unknown Member" : fine.MemberName)</td>
                     <td>
                         #@fine.BorrowRecordId
-                        @if (!string.IsNullOrEmpty(fine.BorrowRecord?.Book?.Title))
+                        @if (!string.IsNullOrEmpty(fine.BookTitle))
                         {
-                            <span>- @fine.BorrowRecord.Book.Title</span>
+                            <span>- @fine.BookTitle</span>
                         }
                     </td>
                     <td>@(fine.Reason ?? "-")</td>
