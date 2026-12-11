@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using LibraryManagementSystem.Models;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace LibraryManagementSystem.ViewModels
@@ -23,7 +22,7 @@ namespace LibraryManagementSystem.ViewModels
         [Display(Name = "Reason")]
         public string? Reason { get; set; }
 
-        public List<LibraryMember>? Members { get; set; }
+        public List<StringLookupItemViewModel>? Members { get; set; }
         public List<SelectListItem>? BorrowRecordOptions { get; set; }
     }
 }

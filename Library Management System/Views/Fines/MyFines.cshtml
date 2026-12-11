@@ -47,7 +47,7 @@ else
             @foreach (var fine in Model.Fines)
             {
                 <tr>
-                    <td>@(fine.BorrowRecord?.Book?.Title ?? $"Borrow #{fine.BorrowRecordId}")</td>
+                    <td>@(fine.BookTitle ?? $"Borrow #{fine.BorrowRecordId}")</td>
                     <td>@(fine.Reason ?? "-")</td>
                     <td>@fine.CreatedDate.ToLocalDateString()</td>
                     <td class="fw-semibold">@fine.Amount.ToString("C")</td>

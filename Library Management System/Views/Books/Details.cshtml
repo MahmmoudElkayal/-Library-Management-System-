@@ -1,4 +1,4 @@
-@model Book
+@model BookDetailsViewModel
 @{ ViewData["Title"] = "Book Details"; }
 
 <h1 class="mb-4">Book Details</h1>
@@ -20,10 +20,10 @@
             </div>
             <div class="col-md-8">
                 <h2 class="mb-2">@Model.Title</h2>
-                <p class="text-muted mb-3">by <strong>@(Model.Author?.Name ?? "Unknown Author")</strong></p>
+                <p class="text-muted mb-3">by <strong>@(Model.AuthorName ?? "Unknown Author")</strong></p>
 
                 <div class="mb-3 d-flex flex-wrap gap-2">
-                    <span class="badge bg-info text-dark">@(Model.Category?.Name ?? "Uncategorized")</span>
+                    <span class="badge bg-info text-dark">@(Model.CategoryName ?? "Uncategorized")</span>
                     @if (Model.AvailableCopies > 0)
                     {
                         <span class="badge bg-success">@Model.AvailableCopies of @Model.TotalCopies copies available</span>

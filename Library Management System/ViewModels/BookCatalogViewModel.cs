@@ -1,5 +1,3 @@
-using LibraryManagementSystem.Models;
-
 namespace LibraryManagementSystem.ViewModels
 {
     public class BookCatalogViewModel
@@ -8,8 +6,8 @@ namespace LibraryManagementSystem.ViewModels
         public int? CategoryId { get; set; }
         public int? AuthorId { get; set; }
         public bool AvailableOnly { get; set; }
-        public PagedResult<Book> Books { get; set; } = new();
-        public List<Category> Categories { get; set; } = new();
-        public List<Author> Authors { get; set; } = new();
+        public PagedResult<BookListItemViewModel> Books { get; set; } = new();
+        public List<LookupItemViewModel> Categories { get; set; } = new();
+        public List<LookupItemViewModel> Authors { get; set; } = new();
     }
 }

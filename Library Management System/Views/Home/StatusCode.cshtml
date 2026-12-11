@@ -1,0 +1,37 @@
+@model StatusCodeViewModel
+@{
+    ViewData["Title"] = $"{Model.StatusCode} - {Model.Title}";
+    var badgeClass = Model.StatusCode switch
+    {
+        403 => "bg-warning text-dark",
+        404 => "bg-info text-dark",
+        >= 500 => "bg-danger",
+        _ => "bg-secondary"
+    };
+}
+
+<div class="row justify-content-center my-5">
+    <div class="col-md-7 col-lg-6">
+        <div class="card shadow-sm border-0 text-center">
+            <div class="card-body p-5">
+                <div class="mb-3">
+                    <span class="badge @badgeClass fs-4 px-4 py-2">@Model.StatusCode</span>
+                </div>
+                <h1 class="h3 fw-bold mb-2">@Model.Title</h1>
+                <p class="text-muted mb-4">@Model.Message</p>
+
+                @if (!string.IsNullOrWhiteSpace(Model.OriginalPath))
+                {
+                    <p class="small text-muted mb-4">
+                        Requested path: <code>@Model.OriginalPath</code>
+                    </p>
+                }
+
+                <div class="d-flex justify-content-center gap-2 flex-wrap">
+                    <a asp-controller="Home" asp-action="Index" class="btn btn-primary">Go to Home</a>
+                    <a asp-controller="Books" asp-action="Index" class="btn btn-outline-secondary">Browse Books</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

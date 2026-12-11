@@ -60,9 +60,9 @@ else
                     }
                     <div class="card-body d-flex flex-column">
                         <h5 class="card-title mb-1">@book.Title</h5>
-                        <p class="card-text text-muted small mb-2">@book.Author?.Name</p>
+                        <p class="card-text text-muted small mb-2">@book.AuthorName</p>
                         <div class="mt-auto d-flex justify-content-between align-items-center flex-wrap gap-1">
-                            <span class="badge bg-info text-dark">@book.Category?.Name</span>
+                            <span class="badge bg-info text-dark">@book.CategoryName</span>
                             @if (book.AvailableCopies > 0)
                             {
                                 <span class="badge bg-success">@book.AvailableCopies available</span>

@@ -30,6 +30,7 @@ namespace LibraryManagementSystem.Repositories
             context.BorrowRecords
                 .AsNoTracking()
                 .Include(br => br.Book)
+                .Include(br => br.Member)
                 .Where(br => br.MemberId == memberId)
                 .OrderByDescending(br => br.RequestedDate)
                 .ToListAsync();

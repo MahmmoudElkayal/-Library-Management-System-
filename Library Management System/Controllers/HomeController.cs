@@ -3,30 +3,25 @@ using LibraryManagementSystem.Interfaces;
 using LibraryManagementSystem.Models;
 using LibraryManagementSystem.ViewModels;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LibraryManagementSystem.Controllers
 {
     public class HomeController : Controller
     {
-        private readonly IUnitOfWork unitOfWork;
+        private readonly IBookService bookService;
         private readonly IDashboardService dashboardService;
 
-        public HomeController(IUnitOfWork unitOfWork, IDashboardService dashboardService)
+        public HomeController(IBookService bookService, IDashboardService dashboardService)
         {
-            this.unitOfWork = unitOfWork;
+            this.bookService = bookService;
             this.dashboardService = dashboardService;
         }
 
         public async Task<IActionResult> Index(string? search, int? categoryId, int page = 1)
         {
-            var vm = new BookCatalogViewModel
-            {
-                Search = search,
-                CategoryId = categoryId,
-                Books = await unitOfWork.Books.SearchPagedAsync(search, categoryId, null, false, page, 8),
-                Categories = await unitOfWork.Categories.GetAllAsync()
-            };
+            var vm = await bookService.GetCatalogAsync(search, categoryId, null, false, page, 8);
             return View(vm);
         }
 
@@ -40,6 +35,36 @@ namespace LibraryManagementSystem.Controllers
         public IActionResult Privacy()
         {
             return View();
+        }
+
+        [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+        [ActionName("StatusCode")]
+        public IActionResult StatusCodePage(int code)
+        {
+            var feature = HttpContext.Features.Get<IStatusCodeReExecuteFeature>();
+
+            var (title, message) = code switch
+            {
+                404 => ("Page Not Found", "The requested page or resource could not be found."),
+                403 => ("Access Denied", "You do not have permission to view this resource."),
+                500 => ("Server Error", "An unexpected error occurred while processing your request."),
+                _ => ($"HTTP {code}", "An unexpected status code occurred.")
+            };
+
+            var vm = new StatusCodeViewModel
+            {
+                StatusCode = code,
+                Title = title,
+                Message = message,
+                OriginalPath = feature?.OriginalPath
+            };
+
+            if (code >= 400 && code <= 599)
+            {
+                Response.StatusCode = code;
+            }
+
+            return View("StatusCode", vm);
         }
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]

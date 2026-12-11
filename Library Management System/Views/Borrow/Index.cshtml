@@ -70,8 +70,8 @@ else
 
                 <tr>
                     <td>@record.Id</td>
-                    <td>@record.Book?.Title</td>
-                    <td>@record.Member?.UserName</td>
+                    <td>@record.BookTitle</td>
+                    <td>@record.MemberName</td>
                     <td>@record.RequestedDate.ToLocalDateString()</td>
                     <td>@record.BorrowDate.ToLocalDateString()</td>
                     <td class="@(isCurrentlyOverdue ? "text-danger fw-semibold" : "")">@dueDate.ToLocalDateString()</td>

@@ -2,7 +2,9 @@ using LibraryManagementSystem.Helpers;
 using LibraryManagementSystem.Interfaces;
 using LibraryManagementSystem.Models;
 using LibraryManagementSystem.Options;
+using LibraryManagementSystem.ViewModels;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -25,6 +27,146 @@ namespace LibraryManagementSystem.Services
             this.settings = settings.Value;
             this.userManager = userManager;
             this.logger = logger;
+        }
+
+        public async Task<BorrowFilterViewModel> GetBorrowsPageAsync(
+            string? search,
+            BorrowStatus? status,
+            bool overdueOnly,
+            int page,
+            int pageSize)
+        {
+            var pagedRecords = await unitOfWork.Borrows.SearchPagedAsync(
+                search,
+                status,
+                overdueOnly,
+                settings.LoanPeriodDays,
+                page,
+                pageSize);
+
+            return new BorrowFilterViewModel
+            {
+                Search = search,
+                Status = status,
+                OverdueOnly = overdueOnly,
+                LoanPeriodDays = settings.LoanPeriodDays,
+                DailyFineRate = settings.DailyFineRate,
+                Records = new PagedResult<BorrowListItemViewModel>
+                {
+                    Page = pagedRecords.Page,
+                    PageSize = pagedRecords.PageSize,
+                    TotalCount = pagedRecords.TotalCount,
+                    Items = pagedRecords.Items.Select(MapBorrowListItem).ToList()
+                }
+            };
+        }
+
+        public async Task<PendingRequestsViewModel> GetPendingRequestsAsync()
+        {
+            var pending = await unitOfWork.Borrows.GetPendingRequestsAsync();
+            return new PendingRequestsViewModel
+            {
+                Requests = pending.Select(MapBorrowListItem).ToList()
+            };
+        }
+
+        public async Task<MyBorrowsViewModel> GetMemberBorrowsAsync(string memberId)
+        {
+            var records = await unitOfWork.Borrows.GetByMemberIdAsync(memberId);
+            return new MyBorrowsViewModel
+            {
+                LoanPeriodDays = settings.LoanPeriodDays,
+                Records = records.Select(MapBorrowListItem).ToList()
+            };
+        }
+
+        public async Task<BorrowRequestViewModel> GetRequestBookFormAsync(int? bookId = null)
+        {
+            var vm = new BorrowRequestViewModel
+            {
+                BookId = bookId ?? 0
+            };
+            await PopulateRequestBookFormAsync(vm);
+            return vm;
+        }
+
+        public async Task PopulateRequestBookFormAsync(BorrowRequestViewModel vm)
+        {
+            var books = await unitOfWork.Books.GetAvailableBooksAsync();
+            vm.Books = books
+                .Select(b => new LookupItemViewModel { Id = b.Id, Name = b.Title })
+                .ToList();
+        }
+
+        public async Task<ServiceResult<BorrowApproveViewModel>> GetApproveFormAsync(int id)
+        {
+            var record = await unitOfWork.Borrows.GetByIdWithDetailsAsync(id);
+            if (record == null)
+            {
+                return ServiceResult<BorrowApproveViewModel>.NotFound("Borrow request not found.");
+            }
+
+            if (record.Status != BorrowStatus.Pending)
+            {
+                return ServiceResult<BorrowApproveViewModel>.Fail("This request has already been processed.");
+            }
+
+            var localNow = DateTime.Now;
+            var vm = new BorrowApproveViewModel
+            {
+                Id = record.Id,
+                PickupDate = new DateTime(
+                    localNow.Year,
+                    localNow.Month,
+                    localNow.Day,
+                    localNow.Hour,
+                    localNow.Minute,
+                    0,
+                    DateTimeKind.Local),
+                BookTitle = record.Book?.Title,
+                MemberName = record.Member?.UserName,
+                RequestedDateDisplay = record.RequestedDate.ToLocalDateTimeString()
+            };
+
+            return ServiceResult<BorrowApproveViewModel>.Ok(vm);
+        }
+
+        public async Task PopulateApproveFormDetailsAsync(BorrowApproveViewModel vm)
+        {
+            var record = await unitOfWork.Borrows.GetByIdWithDetailsAsync(vm.Id);
+            if (record == null)
+            {
+                return;
+            }
+
+            vm.BookTitle = record.Book?.Title;
+            vm.MemberName = record.Member?.UserName;
+            vm.RequestedDateDisplay = record.RequestedDate.ToLocalDateTimeString();
+        }
+
+        public async Task<BorrowAddViewModel> GetDirectBorrowFormAsync()
+        {
+            var vm = new BorrowAddViewModel();
+            await PopulateDirectBorrowFormAsync(vm);
+            return vm;
+        }
+
+        public async Task PopulateDirectBorrowFormAsync(BorrowAddViewModel vm)
+        {
+            var books = await unitOfWork.Books.GetAvailableBooksAsync();
+            vm.Books = books
+                .Select(b => new LookupItemViewModel { Id = b.Id, Name = b.Title })
+                .ToList();
+
+            vm.Members = await userManager.Users
+                .AsNoTracking()
+                .OrderBy(u => u.UserName)
+                .Select(u => new StringLookupItemViewModel
+                {
+                    Id = u.Id,
+                    Name = u.UserName ?? u.Email ?? u.Id
+                })
+                .ToListAsync();
         }
 
         public async Task<ServiceResult> RequestBookAsync(int bookId, string memberId)
@@ -259,5 +401,20 @@ namespace LibraryManagementSystem.Services
             logger.LogInformation("Borrow record {RecordId} returned on time.", borrowRecordId);
             return ServiceResult.Ok("Book returned successfully.");
         }
+
+        private static BorrowListItemViewModel MapBorrowListItem(BorrowRecord br) =>
+            new()
+            {
+                Id = br.Id,
+                BookId = br.BookId,
+                BookTitle = br.Book?.Title ?? string.Empty,
+                MemberId = br.MemberId,
+                MemberName = br.Member?.UserName ?? string.Empty,
+                RequestedDate = br.RequestedDate,
+                BorrowDate = br.BorrowDate,
+                DueDate = br.DueDate,
+                ReturnDate = br.ReturnDate,
+                Status = br.Status
+            };
     }
 }

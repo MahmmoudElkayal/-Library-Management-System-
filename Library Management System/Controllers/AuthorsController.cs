@@ -1,33 +1,29 @@
 using LibraryManagementSystem.Interfaces;
-using LibraryManagementSystem.Models;
 using LibraryManagementSystem.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace LibraryManagementSystem.Controllers
 {
     [Authorize(Roles = "Admin")]
     public class AuthorsController : Controller
     {
-        private readonly IUnitOfWork unitOfWork;
-        private readonly ILogger<AuthorsController> logger;
+        private readonly IAuthorService authorService;
 
-        public AuthorsController(IUnitOfWork unitOfWork, ILogger<AuthorsController> logger)
+        public AuthorsController(IAuthorService authorService)
         {
-            this.unitOfWork = unitOfWork;
-            this.logger = logger;
+            this.authorService = authorService;
         }
 
         public async Task<IActionResult> Index()
         {
-            var authors = await unitOfWork.Authors.GetAllAsync();
+            var authors = await authorService.GetAllAsync();
             return View("Index", authors);
         }
 
         public async Task<IActionResult> Details(int id)
         {
-            var author = await unitOfWork.Authors.GetByIdAsync(id);
+            var author = await authorService.GetDetailsAsync(id);
             if (author == null) return NotFound();
             return View("Details", author);
         }
@@ -44,39 +40,26 @@ namespace LibraryManagementSystem.Controllers
         {
             if (ModelState.IsValid)
             {
-                try
+                var result = await authorService.CreateAuthorAsync(vm);
+                if (result.Succeeded)
                 {
-                    var author = new Author
-                    {
-                        Name = vm.Name,
-                        Bio = vm.Bio
-                    };
-                    await unitOfWork.Authors.AddAsync(author);
-                    await unitOfWork.SaveChangesAsync();
-                    TempData["Success"] = "Author added successfully.";
+                    TempData["Success"] = result.Message ?? "Author added successfully.";
                     return RedirectToAction(nameof(Index));
                 }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex, "Failed to create author {AuthorName}.", vm.Name);
-                    ModelState.AddModelError("", "An error occurred while adding the author. Please try again.");
-                }
+
+                ModelState.AddModelError(
+                    result.FieldName ?? string.Empty,
+                    result.Message ?? "An error occurred while adding the author. Please try again.");
             }
+
             return View("Create", vm);
         }
 
         [HttpGet]
         public async Task<IActionResult> Edit(int id)
         {
-            var author = await unitOfWork.Authors.GetByIdAsync(id);
-            if (author == null) return NotFound();
-
-            var vm = new AuthorEditViewModel
-            {
-                Id = author.Id,
-                Name = author.Name,
-                Bio = author.Bio
-            };
+            var vm = await authorService.GetEditFormAsync(id);
+            if (vm == null) return NotFound();
             return View("Edit", vm);
         }
 
@@ -86,24 +69,23 @@ namespace LibraryManagementSystem.Controllers
         {
             if (ModelState.IsValid)
             {
-                try
+                var result = await authorService.UpdateAuthorAsync(vm);
+                if (result.Succeeded)
                 {
-                    var author = await unitOfWork.Authors.GetByIdAsync(vm.Id);
-                    if (author == null) return NotFound();
-
-                    author.Name = vm.Name;
-                    author.Bio = vm.Bio;
-                    unitOfWork.Authors.Update(author);
-                    await unitOfWork.SaveChangesAsync();
-                    TempData["Success"] = "Author updated successfully.";
+                    TempData["Success"] = result.Message ?? "Author updated successfully.";
                     return RedirectToAction(nameof(Index));
                 }
-                catch (Exception ex)
+
+                if (result.IsNotFound)
                 {
-                    logger.LogError(ex, "Failed to update author {AuthorId}.", vm.Id);
-                    ModelState.AddModelError("", "An error occurred while updating the author. Please try again.");
+                    return NotFound();
                 }
+
+                ModelState.AddModelError(
+                    result.FieldName ?? string.Empty,
+                    result.Message ?? "An error occurred while updating the author. Please try again.");
             }
+
             return View("Edit", vm);
         }
 
@@ -111,29 +93,14 @@ namespace LibraryManagementSystem.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
-            var author = await unitOfWork.Authors.GetByIdAsync(id);
-            if (author == null)
+            var result = await authorService.DeleteAuthorAsync(id);
+            if (result.Succeeded)
             {
-                TempData["Error"] = "Author not found.";
-                return RedirectToAction(nameof(Index));
+                TempData["Success"] = result.Message ?? "Author deleted successfully.";
             }
-
-            if (await unitOfWork.Books.HasBooksByAuthorAsync(id))
+            else
             {
-                TempData["Error"] = "Cannot delete this author because there are books assigned to them.";
-                return RedirectToAction(nameof(Index));
-            }
-
-            try
-            {
-                unitOfWork.Authors.Remove(author);
-                await unitOfWork.SaveChangesAsync();
-                TempData["Success"] = "Author deleted successfully.";
-            }
-            catch (DbUpdateException ex)
-            {
-                logger.LogWarning(ex, "Database constraint prevented deleting author {AuthorId}.", id);
-                TempData["Error"] = "Cannot delete this author because they are referenced by existing books.";
+                TempData["Error"] = result.Message ?? "Unable to delete author.";
             }
 
             return RedirectToAction(nameof(Index));
