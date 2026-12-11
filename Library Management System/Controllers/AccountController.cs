@@ -1,3 +1,4 @@
+using System.Text;
 using LibraryManagementSystem.Interfaces;
 using LibraryManagementSystem.Models;
 using LibraryManagementSystem.ViewModels;
@@ -5,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace LibraryManagementSystem.Controllers
 {
@@ -13,17 +15,20 @@ namespace LibraryManagementSystem.Controllers
         private readonly UserManager<LibraryMember> userManager;
         private readonly SignInManager<LibraryMember> signInManager;
         private readonly IFileStorageService fileStorage;
+        private readonly INotificationService notificationService;
         private readonly ILogger<AccountController> logger;
 
         public AccountController(
             UserManager<LibraryMember> userManager,
             SignInManager<LibraryMember> signInManager,
             IFileStorageService fileStorage,
+            INotificationService notificationService,
             ILogger<AccountController> logger)
         {
             this.userManager = userManager;
             this.signInManager = signInManager;
             this.fileStorage = fileStorage;
+            this.notificationService = notificationService;
             this.logger = logger;
         }
 
@@ -153,6 +158,105 @@ namespace LibraryManagementSystem.Controllers
 
             return View("Register", vm);
         }
+
+        [HttpGet]
+        public IActionResult ForgotPassword() => View("ForgotPassword", new ForgotPasswordViewModel());
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AuthPolicy")]
+        public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel vm)
+        {
+            if (!ModelState.IsValid) return View("ForgotPassword", vm);
+
+            var user = await userManager.FindByEmailAsync(vm.Email.Trim());
+            if (user != null)
+            {
+                var token = await userManager.GeneratePasswordResetTokenAsync(user);
+                var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+                var resetUrl = Url.Action(
+                    nameof(ResetPassword),
+                    "Account",
+                    new { email = user.Email, token = encodedToken },
+                    Request.Scheme);
+
+                if (!string.IsNullOrEmpty(user.Email) && !string.IsNullOrEmpty(resetUrl))
+                {
+                    await notificationService.SendPasswordResetLinkAsync(user.Email, resetUrl);
+                }
+            }
+
+            return RedirectToAction(nameof(ForgotPasswordConfirmation));
+        }
+
+        [HttpGet]
+        public IActionResult ForgotPasswordConfirmation() => View("ForgotPasswordConfirmation");
+
+        [HttpGet]
+        public IActionResult ResetPassword(string? email, string? token)
+        {
+            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(token))
+            {
+                TempData["Error"] = "Invalid password reset link.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            return View("ResetPassword", new ResetPasswordViewModel { Email = email, Token = token });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AuthPolicy")]
+        public async Task<IActionResult> ResetPassword(ResetPasswordViewModel vm)
+        {
+            if (!ModelState.IsValid) return View("ResetPassword", vm);
+
+            string decodedToken;
+            try
+            {
+                decodedToken = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(vm.Token));
+            }
+            catch (FormatException)
+            {
+                ModelState.AddModelError("", "Invalid or expired password reset request.");
+                return View("ResetPassword", vm);
+            }
+
+            var user = await userManager.FindByEmailAsync(vm.Email.Trim());
+            if (user == null)
+            {
+                ModelState.AddModelError("", "Invalid or expired password reset request.");
+                return View("ResetPassword", vm);
+            }
+
+            var result = await userManager.ResetPasswordAsync(user, decodedToken, vm.NewPassword);
+            if (result.Succeeded)
+            {
+                var unlockResult = await userManager.SetLockoutEndDateAsync(user, null);
+                if (!unlockResult.Succeeded)
+                {
+                    logger.LogWarning("Password reset succeeded for {Email}, but failed to clear lockout end date.", user.Email);
+                }
+
+                var resetCountResult = await userManager.ResetAccessFailedCountAsync(user);
+                if (!resetCountResult.Succeeded)
+                {
+                    logger.LogWarning("Password reset succeeded for {Email}, but failed to reset access failed count.", user.Email);
+                }
+
+                return RedirectToAction(nameof(ResetPasswordConfirmation));
+            }
+
+            foreach (var error in result.Errors)
+            {
+                ModelState.AddModelError("", error.Description);
+            }
+
+            return View("ResetPassword", vm);
+        }
+
+        [HttpGet]
+        public IActionResult ResetPasswordConfirmation() => View("ResetPasswordConfirmation");
 
         [HttpPost]
         [ValidateAntiForgeryToken]

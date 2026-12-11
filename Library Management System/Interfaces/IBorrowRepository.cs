@@ -16,6 +16,8 @@ namespace LibraryManagementSystem.Interfaces
         Task<(int Active, int Pending, int Overdue)> GetBorrowStatsAsync(int loanPeriodDays);
         Task<List<BorrowRecord>> GetRecentOverdueBorrowsAsync(int loanPeriodDays, int count);
         Task<List<BorrowRecord>> GetRecentPendingRequestsAsync(int count);
+        Task<List<BorrowRecord>> GetUnnotifiedOverdueBorrowsAsync(int loanPeriodDays);
+        Task<List<BorrowRecord>> GetUnnotifiedDueSoonBorrowsAsync(int loanPeriodDays, int dueSoonHours);
         Task<Dictionary<string, (int ActiveCount, int TotalCount)>> GetMemberBorrowCountsAsync(IEnumerable<string> memberIds);
     }
 }

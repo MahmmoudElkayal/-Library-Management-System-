@@ -73,12 +73,22 @@ else
                                 <span class="badge bg-dark">@record.Status</span>
                                 break;
                         }
+                        @if (record.RenewalCount > 0)
+                        {
+                            <span class="badge bg-info text-dark">Renewed @record.RenewalCount time(s)</span>
+                        }
                     </td>
                     <td>
                         @if (record.Status == BorrowStatus.Pending)
                         {
                             <form method="post" asp-controller="Borrow" asp-action="CancelRequest" asp-route-id="@record.Id" style="display:inline;" data-confirm="Cancel this borrow request?">
                                 <button type="submit" class="btn btn-outline-danger btn-sm">Cancel Request</button>
+                            </form>
+                        }
+                        @if (record.CanRenew)
+                        {
+                            <form method="post" asp-controller="Borrow" asp-action="Renew" asp-route-id="@record.Id" style="display:inline;" data-confirm="Renew this loan for another @loanPeriodDays days?">
+                                <button type="submit" class="btn btn-outline-primary btn-sm">Renew</button>
                             </form>
                         }
                     </td>

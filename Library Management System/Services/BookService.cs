@@ -30,7 +30,8 @@ namespace LibraryManagementSystem.Services
             int? authorId,
             bool availableOnly,
             int page,
-            int pageSize)
+            int pageSize,
+            bool includeArchived = false)
         {
             var pagedBooks = await unitOfWork.Books.SearchPagedAsync(
                 search,
@@ -38,10 +39,14 @@ namespace LibraryManagementSystem.Services
                 authorId,
                 availableOnly,
                 page,
-                pageSize);
+                pageSize,
+                includeArchived);
 
             var categories = await unitOfWork.Categories.GetAllAsync();
             var authors = await unitOfWork.Authors.GetAllAsync();
+
+            var reservationCounts = await unitOfWork.Reservations.GetActiveCountsByBookIdsAsync(
+                pagedBooks.Items.Select(b => b.Id));
 
             return new BookCatalogViewModel
             {
@@ -49,6 +54,7 @@ namespace LibraryManagementSystem.Services
                 CategoryId = categoryId,
                 AuthorId = authorId,
                 AvailableOnly = availableOnly,
+                IncludeArchived = includeArchived,
                 Books = new PagedResult<BookListItemViewModel>
                 {
                     Page = pagedBooks.Page,
@@ -64,7 +70,11 @@ namespace LibraryManagementSystem.Services
                         TotalCopies = b.TotalCopies,
                         AvailableCopies = b.AvailableCopies,
                         AuthorName = b.Author?.Name,
-                        CategoryName = b.Category?.Name
+                        CategoryName = b.Category?.Name,
+                        IsArchived = b.IsArchived,
+                        CreatedAtUtc = b.CreatedAtUtc,
+                        UpdatedAtUtc = b.UpdatedAtUtc,
+                        ActiveReservationsCount = reservationCounts.GetValueOrDefault(b.Id)
                     }).ToList()
                 },
                 Categories = categories
@@ -99,7 +109,11 @@ namespace LibraryManagementSystem.Services
                 AuthorId = book.AuthorId,
                 AuthorName = book.Author?.Name,
                 CategoryId = book.CategoryId,
-                CategoryName = book.Category?.Name
+                CategoryName = book.Category?.Name,
+                IsArchived = book.IsArchived,
+                CreatedAtUtc = book.CreatedAtUtc,
+                UpdatedAtUtc = book.UpdatedAtUtc,
+                ActiveReservationsCount = await unitOfWork.Reservations.GetActiveCountForBookAsync(id)
             };
         }
 
@@ -140,7 +154,8 @@ namespace LibraryManagementSystem.Services
                     TotalCopies = vm.TotalCopies,
                     AvailableCopies = vm.TotalCopies,
                     AuthorId = vm.AuthorId,
-                    CategoryId = vm.CategoryId
+                    CategoryId = vm.CategoryId,
+                    CreatedAtUtc = DateTime.UtcNow
                 };
 
                 if (vm.CoverImage != null && vm.CoverImage.Length > 0)
@@ -185,7 +200,8 @@ namespace LibraryManagementSystem.Services
                 TotalCopies = book.TotalCopies,
                 AuthorId = book.AuthorId,
                 CategoryId = book.CategoryId,
-                CurrentCoverImage = book.CoverImage
+                CurrentCoverImage = book.CoverImage,
+                RowVersionBase64 = book.RowVersion.Length > 0 ? Convert.ToBase64String(book.RowVersion) : null
             };
 
             await PopulateFormLookupsAsync(vm);
@@ -194,16 +210,39 @@ namespace LibraryManagementSystem.Services
 
         public async Task<ServiceResult> UpdateBookAsync(BookEditViewModel vm)
         {
+            Book? book = null;
+            string? oldCoverImage = null;
             string? newCoverImage = null;
             try
             {
-                var book = await unitOfWork.Books.GetByIdAsync(vm.Id);
+                book = await unitOfWork.Books.GetByIdAsync(vm.Id);
                 if (book == null)
                 {
                     return ServiceResult.NotFound("Book not found.");
                 }
 
-                string? oldCoverImage = book.CoverImage;
+                oldCoverImage = book.CoverImage;
+
+                if (book.RowVersion.Length > 0)
+                {
+                    if (string.IsNullOrWhiteSpace(vm.RowVersionBase64))
+                    {
+                        return ServiceResult.Fail(
+                            "The book's concurrency token is missing. Please reload the page and try again.");
+                    }
+
+                    try
+                    {
+                        var originalVersion = Convert.FromBase64String(vm.RowVersionBase64);
+                        unitOfWork.Books.SetOriginalRowVersion(book, originalVersion);
+                    }
+                    catch (FormatException)
+                    {
+                        return ServiceResult.Fail(
+                            "The book's concurrency token is invalid. Please reload the page and try again.");
+                    }
+                }
+
                 int checkedOutCopies = Math.Max(0, book.TotalCopies - book.AvailableCopies);
                 if (vm.TotalCopies < checkedOutCopies)
                 {
@@ -220,6 +259,7 @@ namespace LibraryManagementSystem.Services
                 book.AvailableCopies = vm.TotalCopies - checkedOutCopies;
                 book.AuthorId = vm.AuthorId;
                 book.CategoryId = vm.CategoryId;
+                book.UpdatedAtUtc = DateTime.UtcNow;
 
                 if (vm.CoverImage != null && vm.CoverImage.Length > 0)
                 {
@@ -237,13 +277,32 @@ namespace LibraryManagementSystem.Services
 
                 return ServiceResult.Ok("Book updated successfully.");
             }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                if (book != null && newCoverImage != null)
+                {
+                    book.CoverImage = oldCoverImage;
+                }
+                fileStorage.DeleteImage(newCoverImage, BookCoverSubfolder);
+                logger.LogWarning(ex, "Concurrency conflict while updating book {BookId}.", vm.Id);
+                return ServiceResult.Fail(
+                    "This book was updated by another user while you were editing. Please reload and try again.");
+            }
             catch (InvalidOperationException ex)
             {
+                if (book != null && newCoverImage != null)
+                {
+                    book.CoverImage = oldCoverImage;
+                }
                 fileStorage.DeleteImage(newCoverImage, BookCoverSubfolder);
                 return ServiceResult.Fail(ex.Message);
             }
             catch (Exception ex)
             {
+                if (book != null && newCoverImage != null)
+                {
+                    book.CoverImage = oldCoverImage;
+                }
                 fileStorage.DeleteImage(newCoverImage, BookCoverSubfolder);
                 logger.LogError(ex, "Failed to update book {BookId}.", vm.Id);
                 return ServiceResult.Fail("An error occurred while updating the book. Please try again.");
@@ -258,9 +317,11 @@ namespace LibraryManagementSystem.Services
                 return ServiceResult.NotFound("Book not found.");
             }
 
-            if (await unitOfWork.Borrows.HasRecordsForBookAsync(id))
+            if (await unitOfWork.Borrows.HasRecordsForBookAsync(id) ||
+                await unitOfWork.Reservations.HasAnyReservationsForBookAsync(id))
             {
-                return ServiceResult.Fail("Cannot delete this book because it has borrow history.");
+                return ServiceResult.Fail(
+                    "Cannot delete this book because it has borrow or reservation history. Consider archiving it instead.");
             }
 
             try
@@ -276,6 +337,74 @@ namespace LibraryManagementSystem.Services
             {
                 logger.LogWarning(ex, "Database constraint prevented deleting book {BookId}.", id);
                 return ServiceResult.Fail("Cannot delete this book because it is referenced by existing records.");
+            }
+        }
+
+        public async Task<ServiceResult> ArchiveBookAsync(int id)
+        {
+            var book = await unitOfWork.Books.GetByIdAsync(id);
+            if (book == null)
+            {
+                return ServiceResult.NotFound("Book not found.");
+            }
+
+            if (book.IsArchived)
+            {
+                return ServiceResult.Ok("This book is already archived.");
+            }
+
+            book.IsArchived = true;
+            book.UpdatedAtUtc = DateTime.UtcNow;
+            unitOfWork.Books.Update(book);
+
+            var activeReservations = await unitOfWork.Reservations.GetActiveByBookIdTrackedAsync(id);
+            foreach (var reservation in activeReservations)
+            {
+                reservation.Status = ReservationStatus.Cancelled;
+            }
+
+            try
+            {
+                await unitOfWork.SaveChangesAsync();
+                logger.LogInformation("Book {BookId} archived.", id);
+                return ServiceResult.Ok("Book archived successfully.");
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                logger.LogWarning(ex, "Concurrency conflict while archiving book {BookId}.", id);
+                return ServiceResult.Fail(
+                    "This book was updated by another user. Please reload and try again.");
+            }
+        }
+
+        public async Task<ServiceResult> RestoreBookAsync(int id)
+        {
+            var book = await unitOfWork.Books.GetByIdAsync(id);
+            if (book == null)
+            {
+                return ServiceResult.NotFound("Book not found.");
+            }
+
+            if (!book.IsArchived)
+            {
+                return ServiceResult.Ok("This book is not archived.");
+            }
+
+            book.IsArchived = false;
+            book.UpdatedAtUtc = DateTime.UtcNow;
+            unitOfWork.Books.Update(book);
+
+            try
+            {
+                await unitOfWork.SaveChangesAsync();
+                logger.LogInformation("Book {BookId} restored from archive.", id);
+                return ServiceResult.Ok("Book restored successfully.");
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                logger.LogWarning(ex, "Concurrency conflict while restoring book {BookId}.", id);
+                return ServiceResult.Fail(
+                    "This book was updated by another user. Please reload and try again.");
             }
         }
     }

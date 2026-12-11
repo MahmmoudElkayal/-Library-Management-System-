@@ -10,6 +10,7 @@ namespace LibraryManagementSystem.Models
         public DbSet<Category> Categories { get; set; }
         public DbSet<BorrowRecord> BorrowRecords { get; set; }
         public DbSet<Fine> Fines { get; set; }
+        public DbSet<BookReservation> BookReservations { get; set; }
 
         public LibraryDbContext(DbContextOptions<LibraryDbContext> options) : base(options)
         {
@@ -23,7 +24,11 @@ namespace LibraryManagementSystem.Models
             {
                 entity.Property(b => b.TotalCopies).HasDefaultValue(1);
                 entity.Property(b => b.AvailableCopies).HasDefaultValue(1);
+                entity.Property(b => b.IsArchived).HasDefaultValue(false);
+                entity.Property(b => b.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(b => b.RowVersion).IsRowVersion();
                 entity.HasIndex(b => b.ISBN);
+                entity.HasIndex(b => b.IsArchived);
 
                 entity.HasOne(b => b.Author)
                     .WithMany(a => a.Books)
@@ -40,6 +45,8 @@ namespace LibraryManagementSystem.Models
             {
                 entity.HasIndex(br => br.Status);
                 entity.HasIndex(br => br.DueDate);
+                entity.Property(br => br.RowVersion).IsRowVersion();
+                entity.Property(br => br.RenewalCount).HasDefaultValue(0);
 
                 entity.HasOne(br => br.Book)
                     .WithMany(b => b.BorrowRecords)
@@ -66,6 +73,24 @@ namespace LibraryManagementSystem.Models
                 entity.HasOne(f => f.Member)
                     .WithMany()
                     .HasForeignKey(f => f.MemberId)
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            modelBuilder.Entity<BookReservation>(entity =>
+            {
+                entity.Property(r => r.RowVersion).IsRowVersion();
+                entity.Property(r => r.ReservedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+                entity.HasIndex(r => r.Status);
+                entity.HasIndex(r => new { r.BookId, r.Status });
+
+                entity.HasOne(r => r.Book)
+                    .WithMany(b => b.Reservations)
+                    .HasForeignKey(r => r.BookId)
+                    .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(r => r.Member)
+                    .WithMany()
+                    .HasForeignKey(r => r.MemberId)
                     .OnDelete(DeleteBehavior.NoAction);
             });
 

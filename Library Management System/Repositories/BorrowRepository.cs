@@ -122,6 +122,32 @@ namespace LibraryManagementSystem.Repositories
                 .Take(count)
                 .ToListAsync();
 
+        public Task<List<BorrowRecord>> GetUnnotifiedOverdueBorrowsAsync(int loanPeriodDays) =>
+            context.BorrowRecords
+                .Include(br => br.Book)
+                .Include(br => br.Member)
+                .Where(br => !br.OverdueNotificationSent)
+                .Where(BuildOverduePredicate(loanPeriodDays))
+                .ToListAsync();
+
+        public Task<List<BorrowRecord>> GetUnnotifiedDueSoonBorrowsAsync(int loanPeriodDays, int dueSoonHours)
+        {
+            var now = DateTime.UtcNow;
+            var threshold = now.AddHours(Math.Max(1, dueSoonHours));
+
+            return context.BorrowRecords
+                .Include(br => br.Book)
+                .Include(br => br.Member)
+                .Where(br => br.Status == BorrowStatus.Borrowed && !br.DueSoonNotificationSent)
+                .Where(br =>
+                    (br.DueDate != null && br.DueDate >= now && br.DueDate <= threshold) ||
+                    (br.DueDate == null &&
+                     br.BorrowDate != null &&
+                     br.BorrowDate.Value.AddDays(loanPeriodDays) >= now &&
+                     br.BorrowDate.Value.AddDays(loanPeriodDays) <= threshold))
+                .ToListAsync();
+        }
+
         public async Task<Dictionary<string, (int ActiveCount, int TotalCount)>> GetMemberBorrowCountsAsync(IEnumerable<string> memberIds)
         {
             var ids = memberIds.Distinct().ToList();

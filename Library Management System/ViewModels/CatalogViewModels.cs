@@ -23,6 +23,10 @@ namespace LibraryManagementSystem.ViewModels
         public int AvailableCopies { get; set; }
         public string? AuthorName { get; set; }
         public string? CategoryName { get; set; }
+        public bool IsArchived { get; set; }
+        public DateTime CreatedAtUtc { get; set; }
+        public DateTime? UpdatedAtUtc { get; set; }
+        public int ActiveReservationsCount { get; set; }
     }
 
     public class BookDetailsViewModel
@@ -39,6 +43,10 @@ namespace LibraryManagementSystem.ViewModels
         public string? AuthorName { get; set; }
         public int CategoryId { get; set; }
         public string? CategoryName { get; set; }
+        public bool IsArchived { get; set; }
+        public DateTime CreatedAtUtc { get; set; }
+        public DateTime? UpdatedAtUtc { get; set; }
+        public int ActiveReservationsCount { get; set; }
     }
 
     public class AuthorListItemViewModel

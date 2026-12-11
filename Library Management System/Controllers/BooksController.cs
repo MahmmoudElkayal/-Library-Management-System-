@@ -19,9 +19,18 @@ namespace LibraryManagementSystem.Controllers
             int? categoryId,
             int? authorId,
             bool availableOnly = false,
+            bool includeArchived = false,
             int page = 1)
         {
-            var vm = await bookService.GetCatalogAsync(search, categoryId, authorId, availableOnly, page, 10);
+            bool effectiveIncludeArchived = includeArchived && User.IsInRole("Admin");
+            var vm = await bookService.GetCatalogAsync(
+                search,
+                categoryId,
+                authorId,
+                availableOnly,
+                page,
+                10,
+                effectiveIncludeArchived);
             return View("Index", vm);
         }
 
@@ -118,6 +127,46 @@ namespace LibraryManagementSystem.Controllers
             }
 
             return RedirectToAction(nameof(Index));
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Archive(int id)
+        {
+            var result = await bookService.ArchiveBookAsync(id);
+            if (result.IsNotFound) return NotFound();
+
+            if (result.Succeeded)
+            {
+                TempData["Success"] = result.Message ?? "Book archived successfully.";
+            }
+            else
+            {
+                TempData["Error"] = result.Message ?? "Unable to archive book.";
+            }
+
+            return RedirectToAction(nameof(Index), new { includeArchived = true });
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Restore(int id)
+        {
+            var result = await bookService.RestoreBookAsync(id);
+            if (result.IsNotFound) return NotFound();
+
+            if (result.Succeeded)
+            {
+                TempData["Success"] = result.Message ?? "Book restored successfully.";
+            }
+            else
+            {
+                TempData["Error"] = result.Message ?? "Unable to restore book.";
+            }
+
+            return RedirectToAction(nameof(Index), new { includeArchived = true });
         }
     }
 }

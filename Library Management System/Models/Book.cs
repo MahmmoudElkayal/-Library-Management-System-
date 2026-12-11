@@ -34,6 +34,17 @@ namespace LibraryManagementSystem.Models
         [ForeignKey("CategoryId")]
         public Category? Category { get; set; }
 
+        [Timestamp]
+        public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+
+        public bool IsArchived { get; set; }
+
+        public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+        public DateTime? UpdatedAtUtc { get; set; }
+
         public ICollection<BorrowRecord>? BorrowRecords { get; set; }
+
+        public ICollection<BookReservation>? Reservations { get; set; }
     }
 }

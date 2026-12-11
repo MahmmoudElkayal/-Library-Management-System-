@@ -7,6 +7,7 @@ namespace LibraryManagementSystem.Interfaces
         ICategoryRepository Categories { get; }
         IBorrowRepository Borrows { get; }
         IFineRepository Fines { get; }
+        IReservationRepository Reservations { get; }
 
         Task<int> SaveChangesAsync(CancellationToken ct = default);
     }

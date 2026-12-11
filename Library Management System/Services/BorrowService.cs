@@ -15,17 +15,20 @@ namespace LibraryManagementSystem.Services
         private readonly IUnitOfWork unitOfWork;
         private readonly LibrarySettings settings;
         private readonly UserManager<LibraryMember> userManager;
+        private readonly INotificationService notificationService;
         private readonly ILogger<BorrowService> logger;
 
         public BorrowService(
             IUnitOfWork unitOfWork,
             IOptions<LibrarySettings> settings,
             UserManager<LibraryMember> userManager,
+            INotificationService notificationService,
             ILogger<BorrowService> logger)
         {
             this.unitOfWork = unitOfWork;
             this.settings = settings.Value;
             this.userManager = userManager;
+            this.notificationService = notificationService;
             this.logger = logger;
         }
 
@@ -73,10 +76,32 @@ namespace LibraryManagementSystem.Services
         public async Task<MyBorrowsViewModel> GetMemberBorrowsAsync(string memberId)
         {
             var records = await unitOfWork.Borrows.GetByMemberIdAsync(memberId);
+            bool hasUnpaidFines = settings.BlockBorrowIfUnpaidFines &&
+                await unitOfWork.Fines.HasUnpaidFinesAsync(memberId);
+            var activeBookIds = records
+                .Where(r => r.Status == BorrowStatus.Borrowed)
+                .Select(r => r.BookId)
+                .Distinct()
+                .ToList();
+            var activeReservations = await unitOfWork.Reservations.GetActiveCountsByBookIdsAsync(activeBookIds);
+
+            var items = records.Select(br =>
+            {
+                var item = MapBorrowListItem(br);
+                var dueUtc = (br.DueDate ?? br.BorrowDate?.AddDays(settings.LoanPeriodDays))?.EnsureUtc();
+                item.CanRenew = br.Status == BorrowStatus.Borrowed
+                    && br.RenewalCount < settings.MaxRenewalsPerBorrow
+                    && dueUtc.HasValue
+                    && dueUtc.Value >= DateTime.UtcNow
+                    && !hasUnpaidFines
+                    && !activeReservations.ContainsKey(br.BookId);
+                return item;
+            }).ToList();
+
             return new MyBorrowsViewModel
             {
                 LoanPeriodDays = settings.LoanPeriodDays,
-                Records = records.Select(MapBorrowListItem).ToList()
+                Records = items
             };
         }
 
@@ -177,6 +202,11 @@ namespace LibraryManagementSystem.Services
                 return ServiceResult.Fail("Selected book was not found.");
             }
 
+            if (book.IsArchived)
+            {
+                return ServiceResult.Fail("This book is archived and cannot be borrowed.");
+            }
+
             if (book.AvailableCopies <= 0)
             {
                 return ServiceResult.Fail("This book currently has no available copies.");
@@ -234,17 +264,40 @@ namespace LibraryManagementSystem.Services
                 return ServiceResult.Fail("This book currently has no available copies.");
             }
 
-            book.AvailableCopies--;
-            unitOfWork.Books.Update(book);
+            if (book.IsArchived)
+            {
+                return ServiceResult.Fail("This book is archived and cannot be borrowed.");
+            }
 
-            var pickupUtc = pickupDate.NormalizeLocalInputToUtc();
+            var activeReservation = await unitOfWork.Reservations.GetActiveReservationTrackedAsync(
+                record.BookId,
+                record.MemberId);
 
-            record.BorrowDate = pickupUtc;
-            record.DueDate = pickupUtc.AddDays(settings.LoanPeriodDays);
-            record.Status = BorrowStatus.Borrowed;
-            unitOfWork.Borrows.Update(record);
+            try
+            {
+                book.AvailableCopies--;
+                unitOfWork.Books.Update(book);
 
-            await unitOfWork.SaveChangesAsync();
+                var pickupUtc = pickupDate.NormalizeLocalInputToUtc();
+
+                record.BorrowDate = pickupUtc;
+                record.DueDate = pickupUtc.AddDays(settings.LoanPeriodDays);
+                record.Status = BorrowStatus.Borrowed;
+                unitOfWork.Borrows.Update(record);
+
+                if (activeReservation != null)
+                {
+                    activeReservation.Status = ReservationStatus.Fulfilled;
+                }
+
+                await unitOfWork.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                logger.LogWarning(ex, "Concurrency conflict while approving borrow request {RecordId}.", borrowRecordId);
+                return ServiceResult.Fail(
+                    "A concurrent update occurred on this book or borrow record. Please try again.");
+            }
 
             logger.LogInformation("Borrow request {RecordId} approved for pickup on {PickupDate}.", borrowRecordId, pickupDate);
             return ServiceResult.Ok("Borrow request approved successfully.");
@@ -310,6 +363,11 @@ namespace LibraryManagementSystem.Services
                 return ServiceResult.Fail("Selected book was not found.");
             }
 
+            if (book.IsArchived)
+            {
+                return ServiceResult.Fail("This book is archived and cannot be borrowed.");
+            }
+
             if (book.AvailableCopies <= 0)
             {
                 return ServiceResult.Fail("This book currently has no available copies.");
@@ -319,6 +377,8 @@ namespace LibraryManagementSystem.Services
             {
                 return ServiceResult.Fail("This member already has a pending or active borrow for this book.");
             }
+
+            var activeReservation = await unitOfWork.Reservations.GetActiveReservationTrackedAsync(bookId, memberId);
 
             book.AvailableCopies--;
             unitOfWork.Books.Update(book);
@@ -334,8 +394,22 @@ namespace LibraryManagementSystem.Services
                 Status = BorrowStatus.Borrowed
             };
 
-            await unitOfWork.Borrows.AddAsync(record);
-            await unitOfWork.SaveChangesAsync();
+            if (activeReservation != null)
+            {
+                activeReservation.Status = ReservationStatus.Fulfilled;
+            }
+
+            try
+            {
+                await unitOfWork.Borrows.AddAsync(record);
+                await unitOfWork.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                logger.LogWarning(ex, "Concurrency conflict while creating a direct borrow for book {BookId}.", bookId);
+                return ServiceResult.Fail(
+                    "A concurrent update occurred on this book or borrow record. Please try again.");
+            }
 
             logger.LogInformation("Direct borrow created for book {BookId} and member {MemberId}.", bookId, memberId);
             return ServiceResult.Ok("Book borrowed successfully.");
@@ -354,38 +428,66 @@ namespace LibraryManagementSystem.Services
                 return ServiceResult.Fail("Only actively borrowed books can be returned.");
             }
 
-            var book = await unitOfWork.Books.GetByIdAsync(record.BookId);
-            if (book != null)
-            {
-                book.AvailableCopies = Math.Min(book.TotalCopies, book.AvailableCopies + 1);
-                unitOfWork.Books.Update(book);
-            }
-
             var now = DateTime.UtcNow;
-            record.ReturnDate = now;
-
             var dueDate = record.DueDate ?? record.BorrowDate?.AddDays(settings.LoanPeriodDays);
             var dueDateUtc = dueDate?.EnsureUtc();
-            if (dueDateUtc.HasValue && now > dueDateUtc.Value)
+            bool isLate = dueDateUtc.HasValue && now > dueDateUtc.Value;
+            int overdueDays = 0;
+            decimal fineAmount = 0m;
+
+            Book? book = null;
+            try
             {
-                int overdueDays = Math.Max(1, (int)Math.Ceiling((now - dueDateUtc.Value).TotalDays));
-                decimal fineAmount = overdueDays * settings.DailyFineRate;
-
-                record.Status = BorrowStatus.Overdue;
-                unitOfWork.Borrows.Update(record);
-
-                var fine = new Fine
+                book = await unitOfWork.Books.GetByIdAsync(record.BookId);
+                if (book != null)
                 {
-                    Amount = fineAmount,
-                    IsPaid = false,
-                    CreatedDate = now,
-                    Reason = $"Overdue return ({overdueDays} day(s) late)",
-                    BorrowRecordId = record.Id,
-                    MemberId = record.MemberId
-                };
-                await unitOfWork.Fines.AddAsync(fine);
-                await unitOfWork.SaveChangesAsync();
+                    book.AvailableCopies = Math.Min(book.TotalCopies, book.AvailableCopies + 1);
+                    unitOfWork.Books.Update(book);
+                }
 
+                record.ReturnDate = now;
+
+                if (isLate && dueDateUtc.HasValue)
+                {
+                    overdueDays = Math.Max(1, (int)Math.Ceiling((now - dueDateUtc.Value).TotalDays));
+                    fineAmount = overdueDays * settings.DailyFineRate;
+
+                    record.Status = BorrowStatus.Overdue;
+                    unitOfWork.Borrows.Update(record);
+
+                    var fine = new Fine
+                    {
+                        Amount = fineAmount,
+                        IsPaid = false,
+                        CreatedDate = now,
+                        Reason = $"Overdue return ({overdueDays} day(s) late)",
+                        BorrowRecordId = record.Id,
+                        MemberId = record.MemberId
+                    };
+                    await unitOfWork.Fines.AddAsync(fine);
+                }
+                else
+                {
+                    record.Status = BorrowStatus.Returned;
+                    unitOfWork.Borrows.Update(record);
+                }
+
+                await unitOfWork.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                logger.LogWarning(ex, "Concurrency conflict while returning borrow record {RecordId}.", borrowRecordId);
+                return ServiceResult.Fail(
+                    "A concurrent update occurred on this book or borrow record. Please try again.");
+            }
+
+            if (book == null || !book.IsArchived)
+            {
+                await PromoteNextReservationAsync(record.BookId);
+            }
+
+            if (isLate)
+            {
                 logger.LogInformation(
                     "Borrow record {RecordId} returned {OverdueDays} day(s) late. Fine {FineAmount} created.",
                     borrowRecordId, overdueDays, fineAmount);
@@ -394,12 +496,114 @@ namespace LibraryManagementSystem.Services
                     $"Book returned late by {overdueDays} day(s). Fine of {fineAmount:C} created.");
             }
 
-            record.Status = BorrowStatus.Returned;
-            unitOfWork.Borrows.Update(record);
-            await unitOfWork.SaveChangesAsync();
-
             logger.LogInformation("Borrow record {RecordId} returned on time.", borrowRecordId);
             return ServiceResult.Ok("Book returned successfully.");
+        }
+
+        public async Task<ServiceResult> RenewBorrowAsync(int borrowRecordId, string memberId)
+        {
+            var record = await unitOfWork.Borrows.GetByIdAsync(borrowRecordId);
+            if (record == null)
+            {
+                return ServiceResult.NotFound("Borrow record not found.");
+            }
+
+            if (!string.Equals(record.MemberId, memberId, StringComparison.Ordinal))
+            {
+                return ServiceResult.Fail("You can only renew your own borrows.");
+            }
+
+            if (record.Status != BorrowStatus.Borrowed)
+            {
+                return ServiceResult.Fail("Only actively borrowed books can be renewed.");
+            }
+
+            var dueDate = record.DueDate ?? record.BorrowDate?.AddDays(settings.LoanPeriodDays);
+            var dueDateUtc = dueDate?.EnsureUtc();
+            if (!dueDateUtc.HasValue || DateTime.UtcNow > dueDateUtc.Value)
+            {
+                return ServiceResult.Fail(
+                    "Overdue items cannot be renewed. Please return the book and settle any fines.");
+            }
+
+            if (record.RenewalCount >= settings.MaxRenewalsPerBorrow)
+            {
+                return ServiceResult.Fail(
+                    $"This loan has reached the maximum of {settings.MaxRenewalsPerBorrow} renewal(s).");
+            }
+
+            if (settings.BlockBorrowIfUnpaidFines && await unitOfWork.Fines.HasUnpaidFinesAsync(memberId))
+            {
+                return ServiceResult.Fail(
+                    "You have unpaid fines. Please settle your fines before renewing books.");
+            }
+
+            if (await unitOfWork.Reservations.HasActiveReservationForBookAsync(record.BookId))
+            {
+                return ServiceResult.Fail("This book is reserved by another member and cannot be renewed.");
+            }
+
+            record.DueDate = dueDateUtc.Value.AddDays(settings.LoanPeriodDays);
+            record.RenewalCount++;
+            record.DueSoonNotificationSent = false;
+            unitOfWork.Borrows.Update(record);
+
+            try
+            {
+                await unitOfWork.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                logger.LogWarning(ex, "Concurrency conflict while renewing borrow record {RecordId}.", borrowRecordId);
+                return ServiceResult.Fail(
+                    "A concurrent update occurred on this book or borrow record. Please try again.");
+            }
+
+            logger.LogInformation(
+                "Borrow record {RecordId} renewed. New due date {DueDate}.",
+                borrowRecordId, record.DueDate);
+            return ServiceResult.Ok("Borrow renewed successfully.");
+        }
+
+        private async Task PromoteNextReservationAsync(int bookId)
+        {
+            BookReservation? nextReservation;
+            try
+            {
+                nextReservation = await unitOfWork.Reservations.GetNextActiveForBookAsync(bookId);
+                if (nextReservation == null || nextReservation.Book?.IsArchived == true)
+                {
+                    return;
+                }
+
+                int holdHours = Math.Max(1, settings.ReservationHoldHours);
+                nextReservation.ExpiresAtUtc = DateTime.UtcNow.AddHours(holdHours);
+                await unitOfWork.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                logger.LogWarning(
+                    ex,
+                    "Concurrency conflict while promoting a reservation for book {BookId}.",
+                    bookId);
+                return;
+            }
+
+            try
+            {
+                await notificationService.NotifyReservationReadyAsync(
+                    nextReservation.Member?.Email,
+                    nextReservation.Member?.UserName ?? nextReservation.MemberId,
+                    nextReservation.Book?.Title ?? "Unknown book",
+                    nextReservation.ExpiresAtUtc!.Value);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(
+                    ex,
+                    "Failed to send reservation-ready notification for reservation {ReservationId}.",
+                    nextReservation.Id);
+            }
         }
 
         private static BorrowListItemViewModel MapBorrowListItem(BorrowRecord br) =>
@@ -414,7 +618,8 @@ namespace LibraryManagementSystem.Services
                 BorrowDate = br.BorrowDate,
                 DueDate = br.DueDate,
                 ReturnDate = br.ReturnDate,
-                Status = br.Status
+                Status = br.Status,
+                RenewalCount = br.RenewalCount
             };
     }
 }
