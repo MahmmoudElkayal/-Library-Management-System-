@@ -15,9 +15,9 @@ namespace LibraryManagementSystem.Controllers
             this.authorService = authorService;
         }
 
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(string? search, int page = 1)
         {
-            var authors = await authorService.GetAllAsync();
+            var authors = await authorService.GetPagedAsync(search, page, 10);
             return View("Index", authors);
         }
 

@@ -1,3 +1,37 @@
+/* =========================================================
+   Library Management System - global theme & component styles
+   Works with Bootstrap 5.3 colour modes ([data-bs-theme]).
+   ========================================================= */
+
+:root,
+[data-bs-theme="light"] {
+  --lms-surface: #ffffff;
+  --lms-surface-subtle: #f6f8fb;
+  --lms-border: #e2e8f0;
+  --lms-nav-active-bg: #e7f1ff;
+  --lms-nav-active-color: #0d6efd;
+  --lms-nav-hover-bg: #f1f5f9;
+  --lms-hero-start: #198754;
+  --lms-hero-end: #0f5132;
+  --lms-navbar-admin: #1e293b;
+  --lms-shadow: rgba(15, 23, 42, 0.1);
+  --lms-shadow-strong: rgba(15, 23, 42, 0.16);
+}
+
+[data-bs-theme="dark"] {
+  --lms-surface: #1b1f24;
+  --lms-surface-subtle: #15191d;
+  --lms-border: #2d333b;
+  --lms-nav-active-bg: rgba(110, 168, 254, 0.18);
+  --lms-nav-active-color: #8bb9fe;
+  --lms-nav-hover-bg: #262c33;
+  --lms-hero-start: #146c43;
+  --lms-hero-end: #04291a;
+  --lms-navbar-admin: #0b1220;
+  --lms-shadow: rgba(0, 0, 0, 0.45);
+  --lms-shadow-strong: rgba(0, 0, 0, 0.6);
+}
+
 html {
   font-size: 14px;
   position: relative;
@@ -11,24 +45,93 @@ html {
 }
 
 body {
-  background-color: #f8f9fb;
-  margin-bottom: 60px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
 }
 
-.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-select:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+main,
+.lms-content {
+  flex: 1 0 auto;
 }
 
+.footer {
+  flex-shrink: 0;
+  background-color: var(--lms-surface);
+  border-color: var(--lms-border) !important;
+}
+
+/* ---------- Focus rings ---------- */
+.btn:focus,
+.btn:active:focus,
+.btn-link.nav-link:focus,
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+  box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+}
+
+/* ---------- Navbar ---------- */
+.lms-navbar-admin {
+  background-color: var(--lms-navbar-admin);
+}
+
+.navbar .nav-link.active {
+  background-color: rgba(255, 255, 255, 0.14);
+  border-radius: 0.375rem;
+}
+
+/* ---------- Admin sidebar ---------- */
+.admin-sidebar {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 5rem);
+  overflow-y: auto;
+  background-color: var(--lms-surface);
+  border: 1px solid var(--lms-border);
+  border-radius: 0.75rem;
+  box-shadow: 0 0.25rem 0.75rem var(--lms-shadow);
+}
+
+.sidebar .nav-link {
+  border-radius: 0.375rem;
+  padding: 0.45rem 0.75rem;
+  color: var(--bs-body-color);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sidebar .nav-link:hover {
+  background-color: var(--lms-nav-hover-bg);
+  color: var(--bs-body-color);
+}
+
+.sidebar .nav-link.active {
+  background-color: var(--lms-nav-active-bg);
+  color: var(--lms-nav-active-color);
+  font-weight: 600;
+}
+
+.sidebar hr {
+  border-color: var(--lms-border);
+  opacity: 1;
+}
+
+/* ---------- Cards ---------- */
 .book-card {
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--lms-border);
   border-radius: 0.75rem;
   overflow: hidden;
+  background-color: var(--lms-surface);
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
 .book-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 0.5rem 1.25rem rgba(15, 23, 42, 0.1);
+  box-shadow: 0 0.65rem 1.4rem var(--lms-shadow-strong);
 }
 
 .book-cover-box {
@@ -40,28 +143,79 @@ body {
 .stat-card {
   border: none;
   border-radius: 0.75rem;
-  box-shadow: 0 0.25rem 0.75rem rgba(15, 23, 42, 0.08);
+  box-shadow: 0 0.25rem 0.75rem var(--lms-shadow);
 }
 
-.sidebar .nav-link {
-  border-radius: 0.375rem;
-  padding: 0.45rem 0.75rem;
-}
-
-.sidebar .nav-link:hover {
-  background-color: #f1f5f9;
-}
-
+/* ---------- Filter bar ---------- */
 .filter-bar {
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  background-color: var(--lms-surface);
+  border: 1px solid var(--lms-border);
   border-radius: 0.65rem;
   padding: 1rem;
+  box-shadow: 0 0.125rem 0.4rem var(--lms-shadow);
 }
 
+/* ---------- Hero banner ---------- */
 .hero-banner {
-  background: linear-gradient(135deg, #198754 0%, #0f5132 100%);
+  background: linear-gradient(135deg, var(--lms-hero-start) 0%, var(--lms-hero-end) 100%);
   color: #ffffff;
   border-radius: 0.85rem;
   padding: 2rem 1.5rem;
+}
+
+.hero-banner .btn-light {
+  color: #0f172a;
+}
+
+/* ---------- Image preview ---------- */
+.image-preview-thumb {
+  max-width: 140px;
+  max-height: 180px;
+  object-fit: cover;
+  border-radius: 0.5rem;
+}
+
+/* ---------- Toasts ---------- */
+.lms-toast-container {
+  z-index: 1080;
+}
+
+/* ---------- Offcanvas sidebar ---------- */
+.offcanvas .sidebar .nav-link {
+  color: var(--bs-body-color);
+}
+
+/* ---------- Tables in dark mode ---------- */
+.table {
+  --bs-table-border-color: var(--lms-border);
+}
+
+/* ---------- Small polish ---------- */
+.card {
+  border-color: var(--lms-border);
+}
+
+.dropdown-menu {
+  border-color: var(--lms-border);
+}
+
+.form-control,
+.form-select {
+  border-color: var(--lms-border);
+}
+
+[data-bs-theme="dark"] .btn-outline-dark {
+  color: var(--bs-body-color);
+  border-color: var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .btn-outline-dark:hover,
+[data-bs-theme="dark"] .btn-outline-dark:focus-visible {
+  color: #ffffff;
+  background-color: #343a40;
+  border-color: #6c757d;
+}
+
+a {
+  text-underline-offset: 0.15rem;
 }

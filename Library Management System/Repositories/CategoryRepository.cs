@@ -1,5 +1,6 @@
 using LibraryManagementSystem.Interfaces;
 using LibraryManagementSystem.Models;
+using LibraryManagementSystem.ViewModels;
 using Microsoft.EntityFrameworkCore;
 
 namespace LibraryManagementSystem.Repositories
@@ -30,5 +31,19 @@ namespace LibraryManagementSystem.Repositories
 
         public Task<int> GetBookCountAsync(int categoryId) =>
             context.Books.CountAsync(b => b.CategoryId == categoryId);
+
+        public Task<PagedResult<Category>> SearchPagedAsync(string? search, int page, int pageSize)
+        {
+            var query = context.Categories.AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                query = query.Where(c => c.Name.Contains(term)
+                    || (c.Description != null && c.Description.Contains(term)));
+            }
+
+            return ToPagedResultAsync(query.OrderBy(c => c.Name), page, pageSize);
+        }
     }
 }

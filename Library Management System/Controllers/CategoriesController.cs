@@ -15,9 +15,9 @@ namespace LibraryManagementSystem.Controllers
             this.categoryService = categoryService;
         }
 
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(string? search, int page = 1)
         {
-            var categories = await categoryService.GetAllAsync();
+            var categories = await categoryService.GetPagedAsync(search, page, 10);
             return View("Index", categories);
         }
 

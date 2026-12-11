@@ -57,6 +57,12 @@ namespace LibraryManagementSystem.ViewModels
         public int BookCount { get; set; }
     }
 
+    public class AuthorListViewModel
+    {
+        public string? Search { get; set; }
+        public PagedResult<AuthorListItemViewModel> Authors { get; set; } = new();
+    }
+
     public class AuthorDetailsViewModel
     {
         public int Id { get; set; }
@@ -71,6 +77,12 @@ namespace LibraryManagementSystem.ViewModels
         public string Name { get; set; } = string.Empty;
         public string? Description { get; set; }
         public int BookCount { get; set; }
+    }
+
+    public class CategoryListViewModel
+    {
+        public string? Search { get; set; }
+        public PagedResult<CategoryListItemViewModel> Categories { get; set; } = new();
     }
 
     public class CategoryDetailsViewModel

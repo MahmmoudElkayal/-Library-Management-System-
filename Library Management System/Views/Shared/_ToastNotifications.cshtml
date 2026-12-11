@@ -1,0 +1,39 @@
+@{
+    var toasts = new List<(string CssClass, string IconClass, string Message, bool DarkClose)>();
+    var successMessage = TempData["Success"]?.ToString();
+    var warningMessage = TempData["Warning"]?.ToString();
+    var errorMessage = TempData["Error"]?.ToString();
+
+    if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        toasts.Add(("text-bg-success", "bi-check-circle-fill", successMessage, false));
+    }
+
+    if (!string.IsNullOrWhiteSpace(warningMessage))
+    {
+        toasts.Add(("text-bg-warning", "bi-exclamation-triangle-fill", warningMessage, true));
+    }
+
+    if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        toasts.Add(("text-bg-danger", "bi-x-circle-fill", errorMessage, false));
+    }
+}
+
+@if (toasts.Count > 0)
+{
+    <div class="toast-container position-fixed top-0 end-0 p-3 lms-toast-container">
+        @foreach (var toast in toasts)
+        {
+            <div class="toast align-items-center @toast.CssClass border-0 shadow" role="alert" aria-live="assertive" aria-atomic="true" data-bs-autohide="true" data-bs-delay="5000">
+                <div class="d-flex">
+                    <div class="toast-body d-flex align-items-center gap-2">
+                        <i class="bi @toast.IconClass fs-5" aria-hidden="true"></i>
+                        <span>@toast.Message</span>
+                    </div>
+                    <button type="button" class="btn-close @(toast.DarkClose ? "" : "btn-close-white") me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+                </div>
+            </div>
+        }
+    </div>
+}

@@ -40,6 +40,19 @@ namespace LibraryManagementSystem.Controllers
             return View("Create", vm);
         }
 
+        [HttpGet]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> GetBorrowsForMember(string memberId)
+        {
+            if (string.IsNullOrWhiteSpace(memberId))
+            {
+                return Json(Array.Empty<object>());
+            }
+
+            var items = await fineService.GetBorrowOptionsForMemberAsync(memberId);
+            return Json(items.Select(i => new { value = i.Value, text = i.Text }));
+        }
+
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]

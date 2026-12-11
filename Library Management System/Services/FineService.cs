@@ -80,12 +80,25 @@ namespace LibraryManagementSystem.Services
                 })
                 .ToListAsync();
 
-            var borrows = await unitOfWork.Borrows.GetAllWithDetailsAsync();
-            vm.BorrowRecordOptions = borrows
+            vm.BorrowRecordOptions = string.IsNullOrWhiteSpace(vm.MemberId)
+                ? new List<SelectListItem>()
+                : await GetBorrowOptionsForMemberAsync(vm.MemberId);
+        }
+
+        public async Task<List<SelectListItem>> GetBorrowOptionsForMemberAsync(string memberId)
+        {
+            if (string.IsNullOrWhiteSpace(memberId))
+            {
+                return new List<SelectListItem>();
+            }
+
+            var borrows = await unitOfWork.Borrows.GetByMemberIdAsync(memberId);
+
+            return borrows
                 .Select(br => new SelectListItem
                 {
                     Value = br.Id.ToString(),
-                    Text = $"#{br.Id} - {br.Book?.Title ?? "Unknown Book"} ({br.Member?.UserName ?? "Unknown Member"})"
+                    Text = $"#{br.Id} - {br.Book?.Title ?? "Unknown Book"} ({br.Status})"
                 })
                 .ToList();
         }

@@ -26,8 +26,11 @@
 
     <div class="mb-3">
         <label asp-for="ProfileImage" class="form-label"></label>
-        <input asp-for="ProfileImage" class="form-control" type="file" accept="image/*" />
+        <input asp-for="ProfileImage" class="form-control" type="file" accept="image/*" data-image-preview="#profileAvatarPreview" />
         <span asp-validation-for="ProfileImage" class="text-danger"></span>
+        <div id="profileAvatarPreviewWrapper" class="mt-2 d-none" data-image-preview-wrapper>
+            <img id="profileAvatarPreview" alt="Profile image preview" class="img-thumbnail image-preview-thumb" />
+        </div>
     </div>
 
     @if (!string.IsNullOrEmpty(Model.CurrentProfileImage))

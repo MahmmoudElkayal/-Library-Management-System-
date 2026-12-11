@@ -1,3 +1,16 @@
+@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+
+    bool IsActive(string controller, string action) =>
+        string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(currentAction, action, StringComparison.OrdinalIgnoreCase);
+
+    string TopNavClass(string controller, string action) =>
+        IsActive(controller, action)
+            ? "nav-link text-white active fw-semibold"
+            : "nav-link text-white";
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,45 +18,56 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - Library Management System</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <script src="~/js/theme-init.js" asp-append-version="true"></script>
 </head>
-<body class="bg-light-subtle">
-    <nav class="navbar navbar-expand-lg navbar-dark shadow-sm" style="background-color: #1e293b;">
+<body class="bg-body-tertiary">
+    <nav class="navbar navbar-expand-lg navbar-dark shadow-sm lms-navbar-admin">
         <div class="container-fluid">
-            <a class="navbar-brand fw-bold" asp-controller="Home" asp-action="Index">
-                <span class="text-white">📚 Library Admin</span>
-            </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#adminNav">
-                <span class="navbar-toggler-icon"></span>
+            <button class="btn btn-outline-light btn-sm d-md-none me-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#adminSidebarOffcanvas" aria-controls="adminSidebarOffcanvas" aria-label="Open admin navigation">
+                <i class="bi bi-list" aria-hidden="true"></i>
             </button>
-            <div class="collapse navbar-collapse" id="adminNav">
+            <a class="navbar-brand fw-bold d-flex align-items-center gap-2" asp-controller="Home" asp-action="Index">
+                <i class="bi bi-book-half fs-4" aria-hidden="true"></i>
+                <span>Library Admin</span>
+            </a>
+            <div class="d-flex align-items-center gap-2 ms-auto order-lg-3">
+                <button type="button" class="btn btn-outline-light btn-sm" data-theme-toggle aria-label="Toggle color theme" aria-pressed="false" title="Toggle theme">
+                    <i class="bi bi-moon-stars" data-theme-icon aria-hidden="true"></i>
+                </button>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#adminNav" aria-controls="adminNav" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+            </div>
+            <div class="collapse navbar-collapse order-lg-2" id="adminNav">
                 <ul class="navbar-nav me-auto">
                     <li class="nav-item">
-                        <a class="nav-link text-white" asp-controller="Home" asp-action="Dashboard">Dashboard</a>
+                        <a class="@TopNavClass("Home", "Dashboard")" asp-controller="Home" asp-action="Dashboard" aria-current="@(IsActive("Home", "Dashboard") ? "page" : null)">Dashboard</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white" asp-controller="Books" asp-action="Index">Books</a>
+                        <a class="@TopNavClass("Books", "Index")" asp-controller="Books" asp-action="Index" aria-current="@(IsActive("Books", "Index") ? "page" : null)">Books</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white" asp-controller="Authors" asp-action="Index">Authors</a>
+                        <a class="@TopNavClass("Authors", "Index")" asp-controller="Authors" asp-action="Index" aria-current="@(IsActive("Authors", "Index") ? "page" : null)">Authors</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white" asp-controller="Categories" asp-action="Index">Categories</a>
+                        <a class="@TopNavClass("Categories", "Index")" asp-controller="Categories" asp-action="Index" aria-current="@(IsActive("Categories", "Index") ? "page" : null)">Categories</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white" asp-controller="Borrow" asp-action="Index">Borrows</a>
+                        <a class="@TopNavClass("Borrow", "Index")" asp-controller="Borrow" asp-action="Index" aria-current="@(IsActive("Borrow", "Index") ? "page" : null)">Borrows</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white" asp-controller="Borrow" asp-action="PendingRequests">Pending Requests</a>
+                        <a class="@TopNavClass("Borrow", "PendingRequests")" asp-controller="Borrow" asp-action="PendingRequests" aria-current="@(IsActive("Borrow", "PendingRequests") ? "page" : null)">Pending Requests</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white" asp-controller="Fines" asp-action="Index">Fines</a>
+                        <a class="@TopNavClass("Fines", "Index")" asp-controller="Fines" asp-action="Index" aria-current="@(IsActive("Fines", "Index") ? "page" : null)">Fines</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white" asp-controller="Reservations" asp-action="Index">Reservations</a>
+                        <a class="@TopNavClass("Reservations", "Index")" asp-controller="Reservations" asp-action="Index" aria-current="@(IsActive("Reservations", "Index") ? "page" : null)">Reservations</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white" asp-controller="Members" asp-action="Index">Members</a>
+                        <a class="@TopNavClass("Members", "Index")" asp-controller="Members" asp-action="Index" aria-current="@(IsActive("Members", "Index") ? "page" : null)">Members</a>
                     </li>
                 </ul>
                 <ul class="navbar-nav">
@@ -53,60 +77,43 @@
         </div>
     </nav>
 
-    <div class="container-fluid mt-3">
-        <div class="row">
-            <div class="col-md-2 d-none d-md-block bg-white border-end sidebar py-3" style="min-height: calc(100vh - 70px);">
-                <nav class="nav flex-column">
-                    <a class="nav-link text-dark fw-semibold" asp-controller="Home" asp-action="Dashboard">📊 Dashboard</a>
-                    <hr />
-                    <a class="nav-link text-dark fw-semibold" asp-controller="Books" asp-action="Index">📖 Books</a>
-                    <a class="nav-link text-dark" asp-controller="Books" asp-action="Create">+ Add Book</a>
-                    <hr />
-                    <a class="nav-link text-dark fw-semibold" asp-controller="Authors" asp-action="Index">✍ Authors</a>
-                    <a class="nav-link text-dark fw-semibold" asp-controller="Categories" asp-action="Index">📂 Categories</a>
-                    <hr />
-                    <a class="nav-link text-dark fw-semibold" asp-controller="Borrow" asp-action="Index">📋 Borrows</a>
-                    <a class="nav-link text-dark" asp-controller="Borrow" asp-action="Create">+ Direct Borrow</a>
-                    <a class="nav-link text-dark" asp-controller="Borrow" asp-action="PendingRequests">⏳ Pending Requests</a>
-                    <hr />
-                    <a class="nav-link text-dark fw-semibold" asp-controller="Fines" asp-action="Index">💲 Fines</a>
-                    <a class="nav-link text-dark fw-semibold" asp-controller="Reservations" asp-action="Index">🔖 Reservations</a>
-                    <a class="nav-link text-dark fw-semibold" asp-controller="Members" asp-action="Index">👥 Members</a>
-                </nav>
-            </div>
-            <div class="col-md-10 px-4 pb-4">
-                @if (TempData["Success"] != null)
-                {
-                    <div class="alert alert-success alert-dismissible fade show" role="alert">
-                        @TempData["Success"]
-                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                    </div>
-                }
-                @if (TempData["Warning"] != null)
-                {
-                    <div class="alert alert-warning alert-dismissible fade show" role="alert">
-                        @TempData["Warning"]
-                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                    </div>
-                }
-                @if (TempData["Error"] != null)
-                {
-                    <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                        @TempData["Error"]
-                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                    </div>
-                }
-
-                @RenderBody()
-            </div>
+    <div class="offcanvas offcanvas-start" tabindex="-1" id="adminSidebarOffcanvas" aria-labelledby="adminSidebarOffcanvasLabel">
+        <div class="offcanvas-header">
+            <h5 class="offcanvas-title" id="adminSidebarOffcanvasLabel">
+                <i class="bi bi-book-half me-2" aria-hidden="true"></i>Library Admin
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body sidebar">
+            <nav class="nav flex-column">
+                <partial name="_AdminSidebarNav" />
+            </nav>
         </div>
     </div>
 
-    <footer class="border-top footer text-muted mt-5 py-3 bg-white">
+    <div class="container-fluid mt-3 lms-content">
+        <div class="row g-4">
+            <div class="col-md-2 d-none d-md-block">
+                <aside class="admin-sidebar sidebar p-3">
+                    <nav class="nav flex-column">
+                        <partial name="_AdminSidebarNav" />
+                    </nav>
+                </aside>
+            </div>
+            <main class="col-md-10 px-3 px-lg-4 pb-4">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    <footer class="footer text-muted border-top mt-5 py-3">
         <div class="container text-center">
             &copy; 2026 - Library Management System (Admin)
         </div>
     </footer>
+
+    <partial name="_ToastNotifications" />
+    <partial name="_ConfirmModal" />
 
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>

@@ -32,8 +32,11 @@
 
 <div class="mb-3">
     <label asp-for="CoverImage" class="form-label"></label>
-    <input asp-for="CoverImage" class="form-control" type="file" accept="image/*" />
+    <input asp-for="CoverImage" class="form-control" type="file" accept="image/*" data-image-preview="#bookCoverPreview" />
     <span asp-validation-for="CoverImage" class="text-danger"></span>
+    <div id="bookCoverPreviewWrapper" class="mt-2 d-none" data-image-preview-wrapper>
+        <img id="bookCoverPreview" alt="Cover preview" class="img-thumbnail image-preview-thumb" />
+    </div>
 </div>
 
 <div class="row">
