@@ -126,9 +126,12 @@ public interface IBookRepository : IRepository<Book>
 {
     Task<List<Book>> GetAllWithDetailsAsync();
     Task<Book?> GetByIdWithDetailsAsync(int id);
-    Task<PagedResult<Book>> SearchPagedAsync(string? search, int? categoryId, int? authorId, bool availableOnly, int page, int pageSize);
+    Task<bool> HasBooksByAuthorAsync(int authorId);
+    Task<bool> HasBooksInCategoryAsync(int categoryId);
+    Task<PagedResult<Book>> SearchPagedAsync(string? search, int? categoryId, int? authorId, bool availableOnly, int page, int pageSize, bool includeArchived = false);
     Task<List<Book>> GetAvailableBooksAsync();
     Task<(int TotalBooks, int AvailableBooks, int TotalCopies)> GetInventoryStatsAsync();
+    void SetOriginalRowVersion(Book book, byte[] rowVersion);
 }
 ```
 
@@ -141,6 +144,7 @@ public interface IUnitOfWork
     ICategoryRepository Categories { get; }
     IBorrowRepository Borrows { get; }
     IFineRepository Fines { get; }
+    IReservationRepository Reservations { get; }
 
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }
@@ -232,8 +236,9 @@ Repository page results are mapped into a fresh `PagedResult<DTO>` preserving `P
   - `base.OnModelCreating(modelBuilder)` first.
   - `OnDelete(DeleteBehavior.NoAction)` for all FK relationships.
   - `decimal(18,2)` for money (`Fine.Amount`).
-  - `HasDefaultValueSql("GETUTCDATE()")` for `Fine.CreatedDate`.
-  - Indexes on `Book.ISBN`, `BorrowRecord.Status`, `BorrowRecord.DueDate`, `Fine.IsPaid`.
+  - `IsRowVersion()` optimistic concurrency tokens on `Book`, `BorrowRecord`, and `BookReservation`.
+  - Default values: `Book.TotalCopies`/`AvailableCopies` (`1`), `Book.IsArchived` (`false`), `BorrowRecord.RenewalCount` (`0`), and `HasDefaultValueSql("GETUTCDATE()")` for `Book.CreatedAtUtc`, `Fine.CreatedDate`, and `BookReservation.ReservedAtUtc`.
+  - Indexes on `Book.ISBN`, `Book.IsArchived`, `BorrowRecord.Status`, `BorrowRecord.DueDate`, `Fine.IsPaid`, `BookReservation.Status`, and `(BookReservation.BookId, BookReservation.Status)`.
   - `HasData()` for seed `Category` and `Author` rows.
 - Connection string name: `"cs"`; `EnableRetryOnFailure()` is enabled.
 
@@ -419,7 +424,7 @@ Never use `onclick="return confirm(...)"` (blocked by CSP). Mark forms instead:
 
 ### Rate limiting
 - Policy name: `AuthPolicy` (fixed window, 10 requests/minute per IP).
-- Applied to `AccountController.Login` and `Register` POST actions.
+- Applied to `AccountController.Login`, `Register`, `ForgotPassword`, and `ResetPassword` POST actions.
 - Rejection returns HTTP 429 with `Retry-After`.
 
 ### Security headers
