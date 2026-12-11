@@ -34,6 +34,32 @@ namespace LibraryManagementSystem.Services
                 .ToList();
         }
 
+        public async Task<AuthorListViewModel> GetPagedAsync(string? search, int page, int pageSize)
+        {
+            var pagedAuthors = await unitOfWork.Authors.SearchPagedAsync(search, page, pageSize);
+            var counts = await unitOfWork.Authors.GetBookCountsByAuthorIdsAsync(pagedAuthors.Items.Select(a => a.Id));
+
+            return new AuthorListViewModel
+            {
+                Search = search,
+                Authors = new PagedResult<AuthorListItemViewModel>
+                {
+                    Page = pagedAuthors.Page,
+                    PageSize = pagedAuthors.PageSize,
+                    TotalCount = pagedAuthors.TotalCount,
+                    Items = pagedAuthors.Items
+                        .Select(a => new AuthorListItemViewModel
+                        {
+                            Id = a.Id,
+                            Name = a.Name,
+                            Bio = a.Bio,
+                            BookCount = counts.GetValueOrDefault(a.Id, 0)
+                        })
+                        .ToList()
+                }
+            };
+        }
+
         public async Task<AuthorDetailsViewModel?> GetDetailsAsync(int id)
         {
             var author = await unitOfWork.Authors.GetByIdAsync(id);

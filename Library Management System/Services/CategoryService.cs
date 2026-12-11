@@ -34,6 +34,32 @@ namespace LibraryManagementSystem.Services
                 .ToList();
         }
 
+        public async Task<CategoryListViewModel> GetPagedAsync(string? search, int page, int pageSize)
+        {
+            var pagedCategories = await unitOfWork.Categories.SearchPagedAsync(search, page, pageSize);
+            var counts = await unitOfWork.Categories.GetBookCountsByCategoryIdsAsync(pagedCategories.Items.Select(c => c.Id));
+
+            return new CategoryListViewModel
+            {
+                Search = search,
+                Categories = new PagedResult<CategoryListItemViewModel>
+                {
+                    Page = pagedCategories.Page,
+                    PageSize = pagedCategories.PageSize,
+                    TotalCount = pagedCategories.TotalCount,
+                    Items = pagedCategories.Items
+                        .Select(c => new CategoryListItemViewModel
+                        {
+                            Id = c.Id,
+                            Name = c.Name,
+                            Description = c.Description,
+                            BookCount = counts.GetValueOrDefault(c.Id, 0)
+                        })
+                        .ToList()
+                }
+            };
+        }
+
         public async Task<CategoryDetailsViewModel?> GetDetailsAsync(int id)
         {
             var category = await unitOfWork.Categories.GetByIdAsync(id);

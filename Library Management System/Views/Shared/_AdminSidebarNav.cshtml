@@ -1,0 +1,49 @@
+@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+
+    bool IsActive(string controller, string action) =>
+        string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(currentAction, action, StringComparison.OrdinalIgnoreCase);
+
+    string NavClass(string controller, string action) =>
+        IsActive(controller, action) ? "nav-link active" : "nav-link";
+}
+
+<a class="@NavClass("Home", "Dashboard")" asp-controller="Home" asp-action="Dashboard" aria-current="@(IsActive("Home", "Dashboard") ? "page" : null)">
+    <i class="bi bi-speedometer2 me-2" aria-hidden="true"></i>Dashboard
+</a>
+<hr />
+<a class="@NavClass("Books", "Index")" asp-controller="Books" asp-action="Index" aria-current="@(IsActive("Books", "Index") ? "page" : null)">
+    <i class="bi bi-book me-2" aria-hidden="true"></i>Books
+</a>
+<a class="@NavClass("Books", "Create") ps-4" asp-controller="Books" asp-action="Create" aria-current="@(IsActive("Books", "Create") ? "page" : null)">
+    <i class="bi bi-plus-circle me-2" aria-hidden="true"></i>Add Book
+</a>
+<hr />
+<a class="@NavClass("Authors", "Index")" asp-controller="Authors" asp-action="Index" aria-current="@(IsActive("Authors", "Index") ? "page" : null)">
+    <i class="bi bi-pen me-2" aria-hidden="true"></i>Authors
+</a>
+<a class="@NavClass("Categories", "Index")" asp-controller="Categories" asp-action="Index" aria-current="@(IsActive("Categories", "Index") ? "page" : null)">
+    <i class="bi bi-folder2-open me-2" aria-hidden="true"></i>Categories
+</a>
+<hr />
+<a class="@NavClass("Borrow", "Index")" asp-controller="Borrow" asp-action="Index" aria-current="@(IsActive("Borrow", "Index") ? "page" : null)">
+    <i class="bi bi-journal-check me-2" aria-hidden="true"></i>Borrows
+</a>
+<a class="@NavClass("Borrow", "Create") ps-4" asp-controller="Borrow" asp-action="Create" aria-current="@(IsActive("Borrow", "Create") ? "page" : null)">
+    <i class="bi bi-plus-circle me-2" aria-hidden="true"></i>Direct Borrow
+</a>
+<a class="@NavClass("Borrow", "PendingRequests")" asp-controller="Borrow" asp-action="PendingRequests" aria-current="@(IsActive("Borrow", "PendingRequests") ? "page" : null)">
+    <i class="bi bi-hourglass-split me-2" aria-hidden="true"></i>Pending Requests
+</a>
+<hr />
+<a class="@NavClass("Fines", "Index")" asp-controller="Fines" asp-action="Index" aria-current="@(IsActive("Fines", "Index") ? "page" : null)">
+    <i class="bi bi-cash-coin me-2" aria-hidden="true"></i>Fines
+</a>
+<a class="@NavClass("Reservations", "Index")" asp-controller="Reservations" asp-action="Index" aria-current="@(IsActive("Reservations", "Index") ? "page" : null)">
+    <i class="bi bi-bookmark-star me-2" aria-hidden="true"></i>Reservations
+</a>
+<a class="@NavClass("Members", "Index")" asp-controller="Members" asp-action="Index" aria-current="@(IsActive("Members", "Index") ? "page" : null)">
+    <i class="bi bi-people me-2" aria-hidden="true"></i>Members
+</a>

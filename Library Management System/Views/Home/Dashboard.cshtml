@@ -78,7 +78,7 @@
 <div class="row g-4">
     <div class="col-lg-6">
         <div class="card shadow-sm h-100">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center">
                 <h5 class="mb-0">Recent Pending Requests</h5>
                 <a asp-controller="Borrow" asp-action="PendingRequests" class="btn btn-outline-primary btn-sm">View All</a>
             </div>
@@ -90,7 +90,7 @@
                 else
                 {
                     <table class="table table-hover mb-0">
-                        <thead class="table-light">
+                        <thead class="table-dark">
                             <tr>
                                 <th>Book</th>
                                 <th>Member</th>
@@ -119,7 +119,7 @@
 
     <div class="col-lg-6">
         <div class="card shadow-sm h-100">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center">
                 <h5 class="mb-0">Currently Overdue Loans</h5>
                 <a asp-controller="Borrow" asp-action="Index" asp-route-overdueOnly="true" class="btn btn-outline-danger btn-sm">View All</a>
             </div>
@@ -131,7 +131,7 @@
                 else
                 {
                     <table class="table table-hover mb-0">
-                        <thead class="table-light">
+                        <thead class="table-dark">
                             <tr>
                                 <th>Book</th>
                                 <th>Member</th>

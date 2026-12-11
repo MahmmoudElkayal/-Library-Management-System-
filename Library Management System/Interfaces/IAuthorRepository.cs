@@ -1,4 +1,5 @@
 using LibraryManagementSystem.Models;
+using LibraryManagementSystem.ViewModels;
 
 namespace LibraryManagementSystem.Interfaces
 {
@@ -7,5 +8,6 @@ namespace LibraryManagementSystem.Interfaces
         Task<int> CountAsync();
         Task<Dictionary<int, int>> GetBookCountsByAuthorIdsAsync(IEnumerable<int> authorIds);
         Task<int> GetBookCountAsync(int authorId);
+        Task<PagedResult<Author>> SearchPagedAsync(string? search, int page, int pageSize);
     }
 }

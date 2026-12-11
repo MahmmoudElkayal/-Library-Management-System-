@@ -8,7 +8,8 @@
 
     <div class="mb-3">
         <label asp-for="MemberId" class="form-label"></label>
-        <select asp-for="MemberId" class="form-control" asp-items="@(new SelectList(Model.Members, "Id", "Name"))">
+        <select asp-for="MemberId" class="form-control" asp-items="@(new SelectList(Model.Members, "Id", "Name"))"
+                data-borrows-target="#BorrowRecordId" data-borrows-url="@Url.Action("GetBorrowsForMember", "Fines")">
             <option value="">-- Select Member --</option>
         </select>
         <span asp-validation-for="MemberId" class="text-danger"></span>
@@ -16,7 +17,7 @@
 
     <div class="mb-3">
         <label asp-for="BorrowRecordId" class="form-label"></label>
-        <select asp-for="BorrowRecordId" class="form-control" asp-items="Model.BorrowRecordOptions">
+        <select asp-for="BorrowRecordId" class="form-control" asp-items="Model.BorrowRecordOptions" data-selected-borrow-id="@(Model.BorrowRecordId > 0 ? Model.BorrowRecordId.ToString() : null)">
             <option value="">-- Select Borrow Record --</option>
         </select>
         <span asp-validation-for="BorrowRecordId" class="text-danger"></span>
