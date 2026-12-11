@@ -21,15 +21,21 @@ LibraryManagementSystem/
   Services/              # Business logic, ServiceResult, LocalFileStorageService
   ViewModels/            # Strict DTOs for views (never entities)
   Views/
-    Account/  Authors/  Books/  Borrow/  Categories/  Fines/  Home/  Member/  Members/  Shared/
+    Account/  Authors/  Books/  Borrow/  Categories/  Fines/  Home/  Member/  Members/  Reservations/  Shared/
   wwwroot/
     images/
       books/
       members/
     css/
-    js/site.js           # CSP-safe confirm handler
-    lib/                 # Local Bootstrap 5, jQuery, validation (no CDN)
+    js/
+      site.js            # CSP-safe modals, toasts, theme toggle, previews & cascading selects
+      theme-init.js      # Pre-render light/dark theme initializer
+    lib/                 # Local Bootstrap 5, Bootstrap Icons, jQuery, validation (no CDN)
   Program.cs
+
+LibraryManagementSystem.Tests/
+  Integration/           # CustomWebApplicationFactory + end-to-end HTTP integration tests
+  Unit/                  # xUnit + Moq service, file security & date helper unit tests
 ```
 
 ---
@@ -62,7 +68,7 @@ Controller  ->  Service  ->  UnitOfWork / Repository  ->  EF Core
       \---- ViewModels (DTO) ----/
 ```
 
-1. **Controllers never touch `IUnitOfWork`, repositories, or Identity stores** for domain reads/writes. They inject only service interfaces (`IBookService`, `IBorrowService`, `IFineService`, `IMemberService`, `IDashboardService`, `IFileStorageService` for account operations).
+1. **Controllers never touch `IUnitOfWork`, repositories, or Identity stores** for domain reads/writes. They inject only service interfaces (`IBookService`, `IAuthorService`, `ICategoryService`, `IBorrowService`, `IFineService`, `IMemberService`, `IReservationService`, `IDashboardService`, `IFileStorageService` for account operations).
 2. **Services own business rules, repository access, and `SaveChangesAsync()`** through `IUnitOfWork`.
 3. **Views bind strictly to DTO ViewModels** — never to entities (`Book`, `Author`, `Category`, `BorrowRecord`, `Fine`) and never to `IEnumerable<Entity>`.
 4. `UserManager` is used inside services (or `AccountController`, which is the identity boundary) — not for domain data in admin controllers.
@@ -338,13 +344,15 @@ public class BorrowListItemViewModel
 
 ## Views
 
-### Local Bootstrap 5 (no CDN)
+### Local Bootstrap 5, Icons & Theme (no CDN)
 ```cshtml
+<script src="~/js/theme-init.js" asp-append-version="true"></script>
 <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+<link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
 <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
 <script src="~/js/site.js" asp-append-version="true"></script>
 ```
-CSP forbids inline/external scripts, so all JS is local and in `wwwroot/js/`.
+CSP forbids inline/external scripts, so all JS is local and in `wwwroot/js/`. Layouts use Bootstrap Icons (`bi bi-*` — no raw Unicode emojis) and `[data-bs-theme]` light/dark variables.
 
 ### _ViewImports.cshtml
 ```cshtml
@@ -365,7 +373,7 @@ Never use `onclick="return confirm(...)"` (blocked by CSP). Mark forms instead:
 ```cshtml
 <form method="post" asp-action="Delete" asp-route-id="@item.Id" data-confirm="Delete this record?">
 ```
-`wwwroot/js/site.js` handles `submit` events for `form[data-confirm]` with `window.confirm`.
+`wwwroot/js/site.js` intercepts `form[data-confirm]` submissions and displays the Bootstrap confirmation modal (`_ConfirmModal.cshtml`), submitting via `requestSubmit()` upon confirmation (falling back to `window.confirm` only if modal markup is unavailable).
 
 ### CSS Classes
 - Form groups: `mb-3`
@@ -378,6 +386,8 @@ Never use `onclick="return confirm(...)"` (blocked by CSP). Mark forms instead:
 
 ### Partial Views
 - `_BookForm.cshtml`, `_AuthorForm.cshtml`, `_CategoryForm.cshtml`
+- `_AdminSidebarNav.cshtml` (shared between desktop sticky sidebar and mobile off-canvas drawer)
+- `_ConfirmModal.cshtml` and `_ToastNotifications.cshtml`
 - `_Pagination.cshtml` (fed a `PaginationViewModel`)
 - Shared via `<partial name="_XxxForm" model="Model" />`
 
@@ -471,12 +481,7 @@ TempData["Warning"] = "Book returned late; fine created";
 TempData["Error"] = "Something went wrong";
 ```
 
-Layouts render and dismiss them:
-```cshtml
-@if (TempData["Success"] != null) { <div class="alert alert-success">@TempData["Success"]</div> }
-@if (TempData["Warning"] != null) { <div class="alert alert-warning">@TempData["Warning"]</div> }
-@if (TempData["Error"] != null) { <div class="alert alert-danger">@TempData["Error"]</div> }
-```
+Layouts render them as auto-dismissing Bootstrap 5 toasts via `<partial name="_ToastNotifications" />` (initialized by `wwwroot/js/site.js`).
 
 ---
 
@@ -492,10 +497,11 @@ Layouts render and dismiss them:
 8. **`Remove` operates on a tracked entity or a null-checked lookup**.
 9. **One `SaveChangesAsync()` per logical operation** via `IUnitOfWork`.
 10. **UTC storage, localized display** — `DateTime.UtcNow` + `DateTimeExtensions`.
-11. **Local Bootstrap 5** from `wwwroot/lib/`; no CDN and no inline script under CSP.
-12. **`data-confirm`** for destructive-form confirmation (handled by `site.js`).
+11. **Local Bootstrap 5 & Icons** from `wwwroot/lib/`; no CDN, no raw emojis, and no inline script under CSP.
+12. **`data-confirm`** for destructive-form confirmation (rendered with `_ConfirmModal.cshtml` via `site.js`).
 13. **`[Authorize(Roles = "...")]`** for role-based access; `[ValidateAntiForgeryToken]` on POSTs.
-14. **`TempData`** for post-redirect success/warning/error messages.
-15. **Partial views** for shared form sections and pagination.
+14. **`TempData`** for post-redirect success/warning/error Bootstrap toasts (`_ToastNotifications.cshtml`).
+15. **Partial views** for shared form sections, admin sidebar, modals, toasts, and pagination.
 16. **`UseStatusCodePagesWithReExecute`** for friendly 403/404/500 pages.
 17. **Security by default** — strong Identity policy, lockout, rate limiting, security headers, safe uploads, secrets outside source control.
+18. **Automated tests** — unit tests (Moq) and `WebApplicationFactory<Program>` integration tests in `LibraryManagementSystem.Tests` (`dotnet test "Library Management System.slnx"`).
